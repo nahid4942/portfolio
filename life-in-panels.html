@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Life in Panels — a weekly comic diary</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Lora:ital,wght@0,400;0,600;1,400&family=Outfit:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#000; --paper:#fff; --grey:#f2f2f2; --mid:#d8d8d8;
+  --head:'Anton',Impact,sans-serif; --ui:'Outfit',system-ui,sans-serif; --body:'Lora',Georgia,serif;
+}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--body);color:var(--ink);background:var(--paper);line-height:1.65}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.halftone{background:radial-gradient(circle,rgba(0,0,0,.16) 1px,transparent 1.4px) 0 0/6px 6px,var(--paper)}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:12px 5vw;background:rgba(255,255,255,.85);backdrop-filter:blur(10px);border-bottom:2px solid var(--ink);font-family:var(--ui)}
+.brand{font-weight:700;display:flex;gap:8px;align-items:center}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--ink)}
+.nav nav{display:flex;gap:22px;align-items:center;font-weight:500}
+
+/* buttons */
+.pill{font:700 .95rem var(--ui);padding:10px 22px;border-radius:999px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer;display:inline-block;transition:transform .15s,box-shadow .15s}
+.pill.dark{background:var(--ink);color:var(--paper)}
+.pill:hover{transform:translate(-2px,-2px);box-shadow:3px 3px 0 var(--ink)}
+.pill.dark:hover{box-shadow:3px 3px 0 #888}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+
+/* hero */
+.hero{min-height:calc(100vh - 62px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:40px 5vw 90px;text-align:center;position:relative}
+.mega{font:400 clamp(4rem,17vw,13rem)/.85 var(--head);display:flex;flex-wrap:wrap;justify-content:center;gap:0 .15em;letter-spacing:-.01em;text-transform:uppercase;animation:slam .7s cubic-bezier(.2,1.4,.4,1) both}
+.mega .r{-webkit-text-stroke:3px var(--ink);color:transparent}
+@keyframes slam{from{transform:scale(1.25) rotate(-2deg);opacity:0}to{transform:none;opacity:1}}
+.hero-art{display:flex;gap:14px;align-items:center;justify-content:center}
+.panel{width:clamp(90px,16vw,150px);aspect-ratio:1;background:var(--paper);border:4px solid var(--ink);display:grid;place-items:center;box-shadow:6px 6px 0 var(--ink)}
+.p1{transform:rotate(-4deg)}.p2{transform:rotate(2deg) translateY(-14px)}.p3{transform:rotate(-2deg)}
+.panel svg{width:80%}
+.bubble{font:700 .85rem var(--ui);background:var(--paper);border:3px solid var(--ink);border-radius:50%;padding:14px 10px;text-align:center;line-height:1.2;max-width:88%}
+.tagline{font-size:1.2rem;font-style:italic}
+.scroll-btn{position:absolute;bottom:22px;display:flex;flex-direction:column;align-items:center;gap:4px;font:700 .85rem var(--ui)}
+.scroll-btn svg{animation:bob 1.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(7px)}}
+
+/* episodes */
+.episodes{padding:80px 5vw;background:var(--grey);border-top:2px solid var(--ink)}
+.sec-head{max-width:1100px;margin:0 auto 34px}
+.sec-head h2,.about h2{font:400 clamp(2.2rem,6vw,4rem)/1 var(--head);text-transform:uppercase}
+.sec-head p{margin-top:8px}
+.grid{max-width:1100px;margin:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:26px}
+.ep{background:var(--paper);border:3px solid var(--ink);border-radius:14px;overflow:hidden;cursor:pointer;text-align:left;font:inherit;padding:0;display:flex;flex-direction:column;transition:transform .15s,box-shadow .15s}
+.ep:hover{transform:translate(-4px,-4px);box-shadow:8px 8px 0 var(--ink)}
+.ep img{width:100%;aspect-ratio:3/4;object-fit:cover;border-bottom:3px solid var(--ink);background:var(--mid)}
+.ep div{padding:14px 16px 18px}
+.ep small{font:500 .85rem var(--ui);color:#555}
+.ep h3{font:700 1.2rem/1.2 var(--ui);margin:4px 0 6px}
+.ep p{font-size:.92rem}
+.empty{grid-column:1/-1;text-align:center;padding:50px 20px;border:3px dashed var(--ink);border-radius:14px;background:var(--paper)}
+
+/* about */
+.about{position:relative;padding:90px 5vw 0;overflow:hidden;border-top:2px solid var(--ink)}
+.card{max-width:560px;background:var(--paper);border:3px solid var(--ink);border-radius:18px;padding:30px;position:relative;z-index:2;box-shadow:8px 8px 0 var(--ink);margin:0 auto 40px}
+.card p{margin-top:12px}
+.stayhuman{font:400 clamp(4rem,19vw,15rem)/.8 var(--head);background:var(--ink);color:var(--paper);margin:0 -5vw;padding:30px 0 10px;text-align:center}
+.foot{display:flex;flex-direction:column;gap:2px;padding:30px 5vw;font-family:var(--ui)}
+
+/* reader */
+.reader{position:fixed;inset:0;z-index:50;background:#111;overflow-y:auto}
+.reader-bar{position:sticky;top:0;z-index:2;display:flex;gap:14px;align-items:center;padding:10px 4vw;background:var(--paper);border-bottom:3px solid var(--ink);font-family:var(--ui)}
+.reader-bar span{margin-left:auto;color:#555}
+.reader-strip{max-width:760px;margin:0 auto;background:var(--paper)}
+.reader-strip img{display:block;width:100%}
+.reader-end{padding:40px;text-align:center;font:400 2rem var(--head);background:var(--paper);border-top:3px solid var(--ink)}
+
+/* admin */
+.admin{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
+.admin-box{width:min(720px,100%);max-height:92vh;overflow-y:auto;background:var(--paper);border:3px solid var(--ink);border-radius:18px;padding:24px;font-family:var(--ui)}
+.admin-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.admin-top h2{font:400 2rem var(--head);text-transform:uppercase}
+.stack{display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:.9rem}
+input,textarea,select{font:400 1rem var(--body);padding:10px 12px;border:2px solid var(--ink);border-radius:10px;background:var(--paper);width:100%}
+.hint{font-size:.85rem;color:#555;font-family:var(--ui)}
+.tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.tabs button{font:700 .9rem var(--ui);padding:8px 16px;border:2px solid var(--ink);border-radius:999px;background:var(--paper);cursor:pointer}
+.tabs button.on{background:var(--ink);color:var(--paper)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.days{display:grid;gap:10px}
+.previews{display:flex;gap:8px;flex-wrap:wrap}
+.previews img{width:64px;height:84px;object-fit:cover;border:2px solid var(--ink);border-radius:6px}
+.manage{display:flex;flex-direction:column;gap:8px}
+.mrow{display:flex;align-items:center;gap:10px;border:2px solid var(--ink);border-radius:10px;padding:8px 12px}
+.mrow span{flex:1}
+.mrow button{font:700 .8rem var(--ui);border:2px solid var(--ink);border-radius:999px;background:var(--paper);padding:4px 12px;cursor:pointer}
+[hidden]{display:none!important}
+
+@media(max-width:560px){.two{grid-template-columns:1fr}.nav nav a{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <a class="brand" href="#top"><span class="dot"></span>life in panels</a>
+  <nav>
+    <a href="#episodes">Episodes</a>
+    <a href="#about">About</a>
+    <button class="pill dark" id="openAdmin">Admin</button>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero halftone">
+    <h1 class="mega"><span>LIFE</span><span class="r">IN</span><span>PANELS</span></h1>
+    <div class="hero-art" aria-hidden="true">
+      <div class="panel p1"><svg viewBox="0 0 120 120"><circle cx="60" cy="48" r="22" fill="#fff" stroke="#000" stroke-width="4"/><circle cx="52" cy="46" r="3"/><circle cx="68" cy="46" r="3"/><path d="M50 58q10 9 20 0" fill="none" stroke="#000" stroke-width="3"/><path d="M36 38q24-34 48 0" fill="#000"/><rect x="36" y="76" width="48" height="38" rx="10" fill="#000"/></svg></div>
+      <div class="panel p2"><div class="bubble">Monday again?!</div></div>
+      <div class="panel p3"><svg viewBox="0 0 120 120"><rect x="20" y="30" width="80" height="60" rx="6" fill="#fff" stroke="#000" stroke-width="4"/><path d="M10 96h100" stroke="#000" stroke-width="6"/><path d="M40 50h40M40 62h28" stroke="#000" stroke-width="4"/></svg></div>
+    </div>
+    <p class="tagline">Every week of real life, redrawn as a webtoon.</p>
+    <div class="row">
+      <a class="pill dark" href="#episodes">Read the latest</a>
+      <a class="pill" href="#about">How it works</a>
+    </div>
+    <a class="scroll-btn" href="#episodes" aria-label="Scroll down to episodes">
+      <span>Scroll to episodes</span>
+      <svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 4v16m0 0l-7-7m7 7l7-7" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+    </a>
+  </section>
+
+  <section id="episodes" class="episodes">
+    <div class="sec-head">
+      <h2>Episodes</h2>
+      <p>One episode a week. Open one and keep scrolling down, like a webtoon.</p>
+    </div>
+    <div id="grid" class="grid"></div>
+  </section>
+
+  <section id="about" class="about">
+    <div class="card">
+      <h2>Art and little moments are our tools of trade</h2>
+      <p>Each week the author writes down what actually happened — the commute, the exam, the late-night snack — and turns it into a short comic episode. New episodes appear here every week.</p>
+    </div>
+    <p class="stayhuman">stayhuman</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <strong>life in panels</strong>
+  <span>a weekly life update, drawn.</span>
+</footer>
+
+<!-- Reader -->
+<div class="reader" id="reader" hidden>
+  <div class="reader-bar">
+    <button class="pill" id="closeReader">Close</button>
+    <strong id="readerTitle"></strong>
+    <span id="readerWeek"></span>
+  </div>
+  <div class="reader-strip" id="readerStrip"></div>
+</div>
+
+<!-- Admin -->
+<div class="admin" id="admin" hidden>
+  <div class="admin-box">
+    <div class="admin-top">
+      <h2>Admin</h2>
+      <button class="pill" id="closeAdmin">Close</button>
+    </div>
+
+    <form id="loginForm" class="stack">
+      <label>Passcode
+        <input type="password" id="passcode" autocomplete="current-password" required>
+      </label>
+      <p class="hint" id="loginHint">First time? The default passcode is <b>panel123</b>. Change it in the Manage tab.</p>
+      <button class="pill dark">Sign in</button>
+    </form>
+
+    <div id="adminApp" hidden>
+      <div class="tabs">
+        <button data-tab="upload" class="on">Upload episode</button>
+        <button data-tab="prompt">Prompt builder</button>
+        <button data-tab="manage">Manage</button>
+      </div>
+
+      <form id="uploadForm" class="tab stack" data-pane="upload">
+        <label>Episode title <input id="epTitle" required placeholder="The Week My Laptop Died"></label>
+        <label>Week label <input id="epWeek" required placeholder="Week 47 · Nov 16–22"></label>
+        <label>Short summary <textarea id="epSummary" rows="2" placeholder="One or two lines shown on the episode card"></textarea></label>
+        <label>Cover image (optional — first panel is used if empty) <input type="file" id="epCover" accept="image/*"></label>
+        <label>Panel images, in reading order <input type="file" id="epPanels" accept="image/*" multiple required></label>
+        <div id="previewRow" class="previews"></div>
+        <button class="pill dark">Publish episode</button>
+        <p class="hint" id="uploadMsg"></p>
+      </form>
+
+      <div class="tab stack" data-pane="prompt" hidden>
+        <p class="hint">Write your week in plain words. The builder turns each day into a panel-by-panel script and an image prompt you can paste into your favourite image tool.</p>
+        <label>Main character look <input id="pChar" placeholder="young man, messy black hair, round glasses, grey hoodie"></label>
+        <div class="two">
+          <label>Art style
+            <select id="pStyle">
+              <option>black and white manga ink, halftone shading</option>
+              <option>clean webtoon, soft colours, vertical scroll</option>
+              <option>retro comic, bold outlines, limited palette</option>
+              <option>cute chibi, pastel colours</option>
+            </select>
+          </label>
+          <label>Panels per day
+            <select id="pCount"><option selected>4</option><option>5</option><option>6</option></select>
+          </label>
+        </div>
+        <div id="days" class="days"></div>
+        <div class="row">
+          <button class="pill dark" id="makePrompt">Build prompts</button>
+          <button class="pill" id="copyPrompt">Copy all</button>
+        </div>
+        <textarea id="promptOut" rows="12" readonly placeholder="Your episode script and prompts will appear here."></textarea>
+      </div>
+
+      <div class="tab stack" data-pane="manage" hidden>
+        <div id="manageList" class="manage"></div>
+        <form id="pwForm" class="stack">
+          <label>New passcode <input type="password" id="newPass" minlength="4" required></label>
+          <button class="pill">Change passcode</button>
+        </form>
+        <p class="hint">Passcode and episodes are kept in this browser only. Before launching publicly, move them to a real backend.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Life in Panels — storage uses IndexedDB (images are too big for localStorage) */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+/* ---------- DB ---------- */
+let db;
+const dbReady = new Promise((res, rej) => {
+  const rq = indexedDB.open('life-in-panels', 1);
+  rq.onupgradeneeded = () => rq.result.createObjectStore('episodes', { keyPath: 'id' });
+  rq.onsuccess = () => { db = rq.result; res(); };
+  rq.onerror = () => rej(rq.error);
+});
+const tx = (mode, fn) => new Promise((res, rej) => {
+  const t = db.transaction('episodes', mode), st = t.objectStore('episodes'), rq = fn(st);
+  t.oncomplete = () => res(rq && rq.result); t.onerror = () => rej(t.error);
+});
+const getAll = () => tx('readonly', s => s.getAll()).then(a => a.sort((x, y) => y.created - x.created));
+const put = ep => tx('readwrite', s => s.put(ep));
+const del = id => tx('readwrite', s => s.delete(id));
+
+/* ---------- helpers ---------- */
+const readFile = f => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+// shrink big uploads so many episodes fit in the browser
+async function shrink(file, max = 1000) {
+  const src = await readFile(file);
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / img.width), c = document.createElement('canvas');
+      c.width = img.width * k; c.height = img.height * k;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', .85));
+    };
+    img.src = src;
+  });
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+/* sample episode drawn in SVG so the page is never empty */
+function samplePanel(n, text) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="900"><rect width="800" height="900" fill="#fff"/><rect x="30" y="30" width="740" height="840" fill="none" stroke="#000" stroke-width="8"/><circle cx="400" cy="380" r="150" fill="#fff" stroke="#000" stroke-width="10"/><path d="M250 330q150-220 300 0" fill="#000"/><circle cx="350" cy="390" r="12"/><circle cx="450" cy="390" r="12"/><path d="M350 450q50 40 100 0" fill="none" stroke="#000" stroke-width="10"/><rect x="60" y="60" width="680" height="110" rx="14" fill="#fff" stroke="#000" stroke-width="6"/><text x="400" y="132" font-family="Arial Black,sans-serif" font-size="36" text-anchor="middle">${text}</text><text x="400" y="820" font-family="Arial Black,sans-serif" font-size="40" text-anchor="middle">PANEL ${n}</text></svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+const sample = () => {
+  const panels = ['Sunday night. New week loading…', 'Coffee: 1. Deadlines: 4.', 'Somehow I survived. Mostly.'].map((t, i) => samplePanel(i + 1, t));
+  return { id: 'sample', title: 'Sample: The Week Begins', week: 'Week 0', summary: 'A placeholder episode. Delete it from Admin → Manage.', cover: panels[0], panels, created: 0, sample: true };
+};
+
+/* ---------- episodes grid ---------- */
+async function render() {
+  await dbReady;
+  let eps = await getAll();
+  if (!eps.length && !localStorage.getItem('lip-sample-gone')) eps = [sample()];
+  $('#grid').innerHTML = eps.length ? eps.map(e => `
+    <button class="ep" data-id="${e.id}">
+      <img src="${e.cover}" alt="Cover of ${esc(e.title)}">
+      <div><small>${esc(e.week)}</small><h3>${esc(e.title)}</h3><p>${esc(e.summary || '')}</p></div>
+    </button>`).join('') : `<div class="empty"><h3>No episodes yet</h3><p>Open Admin and upload the first episode.</p></div>`;
+  $$('.ep').forEach(b => b.onclick = () => openReader(eps.find(e => e.id === b.dataset.id)));
+  renderManage(eps);
+}
+
+function openReader(e) {
+  $('#readerTitle').textContent = e.title;
+  $('#readerWeek').textContent = e.week;
+  $('#readerStrip').innerHTML = e.panels.map((p, i) => `<img src="${p}" alt="${esc(e.title)} panel ${i + 1}">`).join('') + '<div class="reader-end">TO BE CONTINUED…</div>';
+  $('#reader').hidden = false; $('#reader').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
+}
+$('#closeReader').onclick = () => { $('#reader').hidden = true; document.body.style.overflow = ''; };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#closeReader').click(); $('#closeAdmin').click(); } });
+
+/* ---------- admin ---------- */
+const adminEl = $('#admin');
+$('#openAdmin').onclick = () => { adminEl.hidden = false; (sessionStorage.getItem('lip-auth') ? showApp : showLogin)(); };
+$('#closeAdmin').onclick = () => adminEl.hidden = true;
+const showLogin = () => { $('#loginForm').hidden = false; $('#adminApp').hidden = true; $('#passcode').focus(); };
+const showApp = () => { $('#loginForm').hidden = true; $('#adminApp').hidden = false; };
+
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault();
+  const stored = localStorage.getItem('lip-pass') || await sha('panel123');
+  if (await sha($('#passcode').value) === stored) {
+    sessionStorage.setItem('lip-auth', '1'); $('#passcode').value = ''; showApp();
+  } else $('#loginHint').textContent = 'Wrong passcode. Try again.';
+};
+
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.tab').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
+});
+
+/* upload */
+$('#epPanels').onchange = async e => {
+  const files = [...e.target.files];
+  $('#previewRow').innerHTML = (await Promise.all(files.map(readFile))).map(s => `<img src="${s}" alt="">`).join('');
+};
+$('#uploadForm').onsubmit = async e => {
+  e.preventDefault();
+  const msg = $('#uploadMsg'); msg.textContent = 'Publishing…';
+  try {
+    const panels = await Promise.all([...$('#epPanels').files].map(f => shrink(f)));
+    const cf = $('#epCover').files[0];
+    await put({
+      id: 'ep' + Date.now(), title: $('#epTitle').value.trim(), week: $('#epWeek').value.trim(),
+      summary: $('#epSummary').value.trim(), cover: cf ? await shrink(cf, 600) : panels[0], panels, created: Date.now()
+    });
+    e.target.reset(); $('#previewRow').innerHTML = ''; msg.textContent = 'Published. Episode is live on the site.';
+    render();
+  } catch (err) { msg.textContent = 'Upload failed: ' + err.message + '. Try fewer or smaller images.'; }
+};
+
+/* manage */
+function renderManage(eps) {
+  $('#manageList').innerHTML = eps.length ? eps.map(e => `<div class="mrow"><span>${esc(e.title)} <small>${esc(e.week)}</small></span><button data-del="${e.id}">Delete</button></div>`).join('') : '<p class="hint">No episodes to manage.</p>';
+  $$('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Delete this episode?')) return;
+    if (b.dataset.del === 'sample') localStorage.setItem('lip-sample-gone', '1'); else await del(b.dataset.del);
+    render();
+  });
+}
+$('#pwForm').onsubmit = async e => {
+  e.preventDefault();
+  localStorage.setItem('lip-pass', await sha($('#newPass').value)); e.target.reset(); alert('Passcode changed.');
+};
+
+/* ---------- prompt builder ---------- */
+$('#days').innerHTML = DAYS.map(d => `<label>${d}<textarea rows="2" data-day="${d}" placeholder="What happened? e.g. missed the bus, ran to class, aced the quiz"></textarea></label>`).join('');
+
+$('#makePrompt').onclick = () => {
+  const char = $('#pChar').value.trim() || 'the main character (describe once, reuse every panel)';
+  const style = $('#pStyle').value, n = Math.max(4, +$('#pCount').value);
+  const E = 'Establishing shot: where and when it happens', A = 'The action or problem', X = 'Things escalate or a new detail appears', R = 'Close-up on the reaction', F = 'Aftermath: how it settles', P = 'Punchline or quiet ending';
+  const beatsByCount = { 4: [E, A, R, P], 5: [E, A, X, R, P], 6: [E, A, X, R, F, P] };
+  const beats = beatsByCount[Math.min(n, 6)];
+  const entries = $$('[data-day]').filter(t => t.value.trim());
+  if (!entries.length) { $('#promptOut').value = 'Write at least one day first.'; return; }
+  let out = `WEBTOON EPISODE — vertical scroll, ${entries.length * n} panels\nStyle: ${style}\nCharacter (keep identical in every panel): ${char}\n\n`;
+  entries.forEach(t => {
+    out += `== ${t.dataset.day} ==\nWhat happened: ${t.value.trim()}\n`;
+    for (let i = 0; i < n; i++) {
+      const beat = beats[i];
+      out += `Panel ${i + 1} — ${beat}\n  Image prompt: ${char}, ${t.value.trim()}. ${beat}. ${style}, expressive faces, speech bubble space, tall vertical composition.\n  Caption/dialogue: (write one short line)\n`;
+    }
+    out += '\n';
+  });
+  out += 'Tip: generate every panel with the same character line and style line so the episode looks consistent. Then upload the images in the Upload tab.';
+  $('#promptOut').value = out;
+};
+$('#copyPrompt').onclick = async () => {
+  const t = $('#promptOut').value; if (!t) return;
+  try { await navigator.clipboard.writeText(t); $('#copyPrompt').textContent = 'Copied'; } catch { $('#promptOut').select(); }
+  setTimeout(() => $('#copyPrompt').textContent = 'Copy all', 1500);
+};
+
+render();
+
+</script>
+</body>
+</html>

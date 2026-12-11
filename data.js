@@ -1,5 +1,5 @@
 /* Shared content store. Source of truth = the shared Apps Script backend (site-backend.gs); localStorage is a cache/offline fallback. */
-const APPS_URL='https://script.google.com/macros/s/AKfycbxVvNxI-bXLQDbe8OwC61lCa_WUIDNoWLewcQ2vPzLBe-7StFlkO1HbkB5D18NuTGid/exec';
+const APPS_URL='https://script.google.com/macros/s/AKfycbw8FGRPFUhc2wT3VyfU44ODD2EUfkX9bIyUcTmd5E03JuHjtt_RjdlyPRw5CiA5OhIY/exec';
 const ready=()=>/^https:\/\/script\.google\.com\//.test(APPS_URL);
 const TOK=()=>{try{return JSON.parse(sessionStorage.getItem('pf_tok')).t}catch(e){return ''}};
 const api=b=>fetch(APPS_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(r=>r.json());
