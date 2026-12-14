@@ -77,3 +77,11 @@ header.nav{position:sticky;top:8px;z-index:20;background:rgba(255,255,255,.62)}
 .rs .vid iframe{width:100%;height:100%;border:0;display:block}
 .rs h3,.dt h3{font-size:18px}.rs p,.dt p{color:var(--mut);font-size:14px;white-space:pre-line}
 .rs .acts{margin-top:auto;padding-top:6px}.dt .btn{margin-top:auto}
+/* GitHub + competitive stats */
+.gh{display:flex;flex-direction:column;align-items:flex-start;gap:14px}.gh>div{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.stg{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;width:100%}
+.stt{background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.85);border-radius:14px;padding:12px 14px}
+.stt b{display:block;font-size:clamp(20px,3vw,28px);letter-spacing:-.02em;overflow-wrap:anywhere}.stt span{color:var(--mut);font-size:12px;font-weight:600}
+.lp{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;font-size:14px}.lp small,.lp .mut{color:var(--mut)}
+.chart{width:100%;overflow-x:auto;background:rgba(255,255,255,.6);border-radius:14px;padding:10px}.chart img{display:block;min-width:620px;width:100%}
+.hint{color:var(--mut);font-size:13px}

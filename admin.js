@@ -31,6 +31,8 @@ function render(){document.querySelectorAll('#nav button').forEach(b=>b.classLis
  <div class="two"><div>${fld('photo','Profile image','i','',S.photo)}</div><div>${fld('resume','Resume file','p','',S.resume)}</div></div>
  ${fld('status','Status pill','s',[['avail','🟢 Available for Internships'],['busy','🔴 Busy / Working']],S.status)}
  <div class="two"><div>${fld('email','Contact email','t','',S.email)}</div><div>${fld('linkedin','LinkedIn URL','u','',S.linkedin)}</div></div>${fld('github','GitHub URL','u','',S.github)}
+ <h3 style="margin:22px 0 0;font-size:15px">Coding profiles <span class="hint">usernames only (not links). Leave blank to hide that card. Sections are toggled under "Sections".</span></h3>
+ <div class="two"><div>${fld('ghUser','GitHub username','t','',S.ghUser)}</div><div>${fld('cfUser','Codeforces handle','t','',S.cfUser)}</div></div>${fld('lcUser','LeetCode username','t','',S.lcUser)}
  <div style="margin-top:20px"><button class="btn" id="ss">Save settings</button></div></div>`}
  else if(view==='sections'){
   if(sed!==null){const x=sed===-1?{layout:'text'}:D.order[sed];m.innerHTML=`<div class="panel"><div class="top"><h2>${sed===-1?'New':'Edit'} section</h2></div>${CS.map(f=>fld(f[0],f[1],f[2],f[3],x[f[0]])).join('')}<div style="margin-top:20px;display:flex;gap:8px"><button class="btn" id="ssv">Save</button><button class="btn s" id="scx">Cancel</button></div></div>`}
