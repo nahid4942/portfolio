@@ -219,10 +219,82 @@ export function menuBoard(drinks) {
   g.fillStyle = '#2b1b12'; g.fillRect(0, 0, 512, 384); g.strokeStyle = '#c89b6d'; g.lineWidth = 8; g.strokeRect(8, 8, 496, 368);
   g.fillStyle = '#f5e6d3'; g.font = `800 44px ${FONT}`; g.textAlign = 'center'; g.fillText('☕ MENU', 256, 66);
   g.textAlign = 'left'; g.font = `600 30px ${FONT}`;
-  drinks.forEach((d, i) => { g.fillStyle = '#f5e6d3'; g.fillText(d.emoji + ' ' + d.name, 40, 130 + i * 58); g.fillStyle = '#c89b6d'; g.textAlign = 'right'; g.fillText(d.short, 472, 130 + i * 58); g.textAlign = 'left'; });
+  drinks.forEach((d, i) => { g.fillStyle = '#f5e6d3'; g.fillText(d.emoji + ' ' + d.name, 40, 130 + i * 58); g.fillStyle = '#c89b6d'; g.textAlign = 'right'; g.fillText(d.price ? '$' + d.price : d.short, 472, 130 + i * 58); g.textAlign = 'left'; });
   return tex(c);
 }
 export function starsTex() {
   const c = canvas(32, 32), g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return tex(c);
+}
+
+/* ---------- people, trains, secret room ---------- */
+export const heartPath = (g, x, y, s) => {   // heart centred on x,y with width ~2s
+  g.beginPath(); g.moveTo(x, y + s * .9);
+  g.bezierCurveTo(x - s * 1.3, y + s * .1, x - s * .9, y - s * 1.0, x, y - s * .35);
+  g.bezierCurveTo(x + s * .9, y - s * 1.0, x + s * 1.3, y + s * .1, x, y + s * .9); g.closePath();
+};
+export function heartTex() {
+  const c = canvas(128, 128), g = c.getContext('2d');
+  g.fillStyle = '#2a1420'; rr(g, 4, 4, 120, 120, 22); g.fill();
+  g.fillStyle = '#ff5c8a'; heartPath(g, 64, 66, 34); g.fill();
+  return tex(c);
+}
+/* speech bubble for pedestrians shouting at the driver */
+export function bubble(c, text, color = '#111827') {
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  g.font = `800 34px ${FONT}`; const w = Math.min(c.width - 8, g.measureText(text).width + 44);
+  g.fillStyle = '#ffffff'; rr(g, (c.width - w) / 2, 4, w, 66, 22); g.fill();
+  g.beginPath(); g.moveTo(c.width / 2 - 12, 68); g.lineTo(c.width / 2, 92); g.lineTo(c.width / 2 + 12, 68); g.fill();
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, text, 800, w - 30, 34); g.fillText(text, c.width / 2, 38);
+}
+export function trainTex(color) {
+  const c = canvas(512, 128), g = c.getContext('2d');
+  g.fillStyle = '#f3f4f6'; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = color; g.fillRect(0, 92, 512, 14); g.fillRect(0, 110, 512, 4);
+  g.fillStyle = '#1b2430'; for (let x = 18; x < 500; x += 62) { rr(g, x, 24, 46, 50, 6); g.fill(); }
+  g.fillStyle = '#3a4656'; g.fillRect(240, 20, 32, 72);
+  return tex(c);
+}
+export function trainLit() {
+  const c = canvas(512, 128), g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#ffe2a8';
+  for (let x = 18; x < 500; x += 62) { rr(g, x, 24, 46, 50, 6); g.fill(); }
+  return tex(c);
+}
+/* Secret room: a hand-written-looking letter */
+export function letterTex(title, name, body, from) {
+  const c = canvas(1024, 1280), g = c.getContext('2d');
+  g.fillStyle = '#fff8f1'; g.fillRect(0, 0, 1024, 1280);
+  g.strokeStyle = '#f3c6d3'; g.lineWidth = 3; for (let y = 300; y < 1200; y += 56) { g.beginPath(); g.moveTo(80, y); g.lineTo(944, y); g.stroke(); }
+  g.fillStyle = '#ff5c8a'; heartPath(g, 512, 92, 40); g.fill();
+  g.fillStyle = '#9d174d'; g.textAlign = 'center'; g.font = `800 64px ${FONT}`; fit(g, title || 'For you', 800, 880, 64); g.fillText(title || 'For you', 512, 200);
+  g.font = `italic 600 40px Georgia, serif`; g.fillStyle = '#be185d'; g.fillText('Dear ' + (name || 'love') + ',', 512, 262);
+  g.textAlign = 'left'; g.fillStyle = '#3b0a22'; g.font = `500 34px Georgia, serif`;
+  const lines = wrap(g, body || '', 840, 16); lines.forEach((l, i) => g.fillText(l, 92, 340 + i * 56));
+  g.textAlign = 'right'; g.font = `italic 600 40px Georgia, serif`; g.fillStyle = '#be185d'; g.fillText('Forever yours, ' + (from || ''), 940, 1236);
+  return tex(c);
+}
+export function photoTex(img, caption) {
+  const c = canvas(512, 600), g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 600);
+  if (img) {
+    const s = Math.max(456 / img.width, 456 / img.height), w = img.width * s, h = img.height * s;
+    g.save(); g.beginPath(); g.rect(28, 28, 456, 456); g.clip(); g.drawImage(img, 28 + (456 - w) / 2, 28 + (456 - h) / 2, w, h); g.restore();
+  } else { g.fillStyle = '#fde2ea'; g.fillRect(28, 28, 456, 456); g.fillStyle = '#ff5c8a'; heartPath(g, 256, 256, 90); g.fill(); }
+  g.fillStyle = '#9d174d'; g.textAlign = 'center'; g.font = `italic 600 34px Georgia, serif`; fit(g, caption || '', 800, 460, 34); g.fillText(caption || '', 256, 548);
+  return tex(c);
+}
+export function memoryTex(items) {
+  const c = canvas(1024, 1024), g = c.getContext('2d');
+  g.fillStyle = '#fff0f5'; g.fillRect(0, 0, 1024, 1024);
+  g.fillStyle = '#9d174d'; g.textAlign = 'center'; g.font = `800 56px ${FONT}`; g.fillText('Our story', 512, 88);
+  g.strokeStyle = '#ff8fb1'; g.lineWidth = 6; g.beginPath(); g.moveTo(150, 140); g.lineTo(150, 990); g.stroke();
+  const list = items.slice(0, 7), step = Math.min(124, 840 / Math.max(1, list.length));
+  list.forEach(([d, t], i) => {
+    const y = 170 + i * step;
+    g.fillStyle = '#ff5c8a'; heartPath(g, 150, y + 20, 18); g.fill();
+    g.textAlign = 'left'; g.fillStyle = '#be185d'; g.font = `800 32px ${FONT}`; g.fillText(d, 200, y + 16);
+    g.fillStyle = '#3b0a22'; g.font = `500 28px Georgia, serif`; wrap(g, t, 760, 2).forEach((l, k) => g.fillText(l, 200, y + 56 + k * 34));
+  });
+  return tex(c);
 }

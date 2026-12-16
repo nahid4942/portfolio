@@ -46,3 +46,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(99,102,241,.45);b
 
 .cs{width:auto;min-height:34px;height:34px;padding:4px 8px;flex:none;font-size:12px;border-radius:8px}
 #nav .navlink{display:block;padding:10px 14px;margin:4px 0;border-radius:10px;font-weight:600;font-size:14px;color:inherit;text-decoration:none;border:1px dashed var(--line)}
+.sec-phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.sec-ph{display:grid;gap:6px;border:1px solid #e5e7eb;border-radius:12px;padding:10px}
+.sec-ph img,.sec-empty{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#fde2ea;display:grid;place-items:center;font-size:30px}
+.sec-ph input[type=file]{font-size:12px}
