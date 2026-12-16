@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Blog</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
 <style>
 :root{--ink:#0c0c0c;--mut:#667085;--line:#e6e8ec;--card:#f3f4f6}
 *{box-sizing:border-box;margin:0}
@@ -82,12 +83,24 @@ img,iframe,video{max-width:100%}
  .cols{grid-template-columns:1fr 1fr}
 }
 @media(max-width:360px){.cta .btn{display:flex;width:100%;margin:6px 0}}
+/* ---- Profile picture + social bar ---- */
+html,body{overflow-x:clip}
+.pf{position:relative;z-index:31;display:block;width:128px;height:128px;margin:-64px auto 6px;border-radius:50%;object-fit:cover;border:5px solid #fff;background:#fff;box-shadow:0 6px 20px rgba(0,0,0,.16)}
+.sbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:env(safe-area-inset-top) 12px 0;overflow-x:auto;scrollbar-width:none}
+.sbar div{display:flex;gap:10px;width:max-content;margin:auto;padding:10px 0}
+.sbar a{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:18px;flex:none;transition:background .15s,color .15s}
+.sbar a span{width:19px;height:19px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.sbar a:hover,.sbar a:focus-visible{background:var(--ink);color:#fff}
+.wrap{padding-top:40px}
+@media(max-width:600px){.pf{width:104px;height:104px;margin-top:-52px}}
 </style></head><body>
 <header class="nav"><a class="logo" href="index.html"><img class="li" alt=""><span class="bn"></span></a>
 <a class="btn dark" href="index.html">← Portfolio</a></header>
 <main>
 <section class="hero" id="hero"><div class="hc"><p class="lb" id="hl"></p><h1 id="ht"></h1><p class="tx" id="hx"></p></div>
 <a class="arrow" id="ha" aria-label="Open link"><svg width="48" height="40" viewBox="0 0 48 40" fill="none" stroke="#fff" stroke-width="2.5"><path d="M2 20h42M26 3l18 17-18 17"/></svg></a></section>
+<img class="pf" id="pf" alt="Profile picture">
+<nav class="sbar" id="sbar" aria-label="Social profiles"><div></div></nav>
 <section class="wrap" id="posts"><h2 id="lt"></h2><div class="chips" id="chips"></div><div class="grid" id="grid"></div><div class="more"><button class="btn dark" id="more" hidden>Load more</button></div></section>
 </main>
 <footer class="foot"><div class="cta"><h2 id="ct"></h2><p id="cx"></p><a class="btn ghost" id="b1"></a><a class="btn light" id="b2"></a></div>
@@ -105,11 +118,12 @@ const LIVE=!!APPS_URL,PER=9;
 const DEF={brand:{name:'Nahid',role:'Computer science and business analytics engineer. I write about building software and turning data into decisions.'},listTitle:'Recent posts',
  hero:{label:'Welcome',title:'Notes on code, data and the decisions they support',text:'I’m a computer science and business analytics engineer. Here I write about what I build, what I learn and what I get wrong along the way.',image:'',link:'#posts'},
  cta:{title:'Let’s work on something together',text:'Open to internships, data projects and collaborations.',b1:'Email me',b1Link:'index.html#contact',b2:'See my projects',b2Link:'index.html#projects'},
+ socialbar:{photo:'',items:[{label:'Facebook',url:'',icon:'fa-brands fa-facebook-f',on:true},{label:'Instagram',url:'',icon:'fa-brands fa-instagram',on:true},{label:'LinkedIn',url:'',icon:'fa-brands fa-linkedin-in',on:true},{label:'GitHub',url:'',icon:'fa-brands fa-github',on:true},{label:'LeetCode',url:'',icon:'https://cdn.jsdelivr.net/npm/simple-icons@11.14.0/icons/leetcode.svg',on:true},{label:'Gmail',url:'',icon:'fa-solid fa-envelope',on:true},{label:'Portfolio',url:'index.html',icon:'fa-solid fa-briefcase',on:true},{label:'Snapchat',url:'',icon:'fa-brands fa-snapchat',on:true},{label:'Luma',url:'',icon:'fa-solid fa-calendar-days',on:true},{label:'AWS',url:'',icon:'fa-brands fa-aws',on:true},{label:'Google Developer',url:'',icon:'fa-brands fa-google',on:true}]},
  footer:{copy:'© 2026 All rights reserved.',socials:{github:'',linkedin:'',x:'',youtube:'',facebook:'',instagram:'',email:''}}};
 const SEED=[['Computer science','SQL window functions I actually use','Running totals, rankings and gaps in time series, with queries you can copy.'],['Analytics','Power BI or Python for reporting?','A practical way to choose, based on who reads the report.'],['Career','What I learned in my first analytics project','Messy data, unclear questions, and how I handled both.'],['Computer science','Big-O without the textbook','Reading complexity from code you already wrote.']].map((x,i)=>({id:'d'+i,category:x[0],type:'article',title:x[1],excerpt:x[2],content:x[2],author:'Nahid',published_at:new Date(Date.now()-i*864e5*3).toISOString()}));
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const merge=(a,b)=>{for(const k in b)a[k]=b[k]&&typeof b[k]==='object'?merge(a[k]||{},b[k]):b[k];return a};
+const merge=(a,b)=>{for(const k in b)a[k]=Array.isArray(b[k])?b[k]:b[k]&&typeof b[k]==='object'?merge(a[k]||{},b[k]):b[k];return a};
 const yt=u=>(String(u||'').match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/)||[])[1];
 const thumb=p=>p.image_url||(yt(p.youtube_url)?`https://img.youtube.com/vi/${yt(p.youtube_url)}/hqdefault.jpg`:'');
 const fmt=d=>new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
@@ -122,6 +136,7 @@ async function load(){
  }catch(e){posts=[]}
  posts=posts.filter(p=>new Date(p.published_at)<=new Date());paint();filter()}
 function paint(){
+ paintBar();
  const h=S.hero,n=S.brand.name||'Blog';document.title=n+' · Blog';
  $$('.bn').forEach(e=>e.textContent=n);$$('.li').forEach(e=>e.src=LOGO);$('#role').textContent=S.brand.role;
  $('#hl').textContent=h.label;$('#ht').textContent=h.title;$('#hx').textContent=h.text;
@@ -131,6 +146,13 @@ function paint(){
  $('#b1').textContent=c.b1;$('#b1').href=safe(c.b1Link);$('#b2').textContent=c.b2;$('#b2').href=safe(c.b2Link);
  $('#copy').textContent=S.footer.copy;
  $('#soc').innerHTML=Object.entries(S.footer.socials).filter(e=>e[1]).map(([k,v])=>{if(k==='email'&&!/^mailto:/.test(v))v='mailto:'+v;return`<a href="${esc(safe(v))}" target="_blank" rel="noopener">${k==='x'?'X':k[0].toUpperCase()+k.slice(1)}</a>`}).join('')||'<span style="color:#a0a4ab">Coming soon</span>'}
+function paintBar(){
+ const b=S.socialbar||{},f=S.footer.socials||{};$('#pf').src=b.photo||LOGO;
+ const h=(b.items||[]).filter(x=>x.on!==false).map(x=>{let u=(x.url||f[String(x.label).toLowerCase()]||'').trim();if(!u)return'';
+  if(/^[^\s\/:@]+@[^\s\/]+\.\w+$/.test(u))u='mailto:'+u;else if(/^[\w-]+(\.[\w-]+)+\//.test(u))u='https://'+u;
+  const i=String(x.icon||'fa-solid fa-link'),ic=/^(https?:|data:image)/.test(i)?`<span style="--i:url('${esc(i.replace(/'/g,'%27'))}')"></span>`:`<i class="${esc(i)}" aria-hidden="true"></i>`;
+  return`<a href="${esc(safe(u))}" ${/^(https?|mailto)/.test(u)?'target="_blank" rel="noopener"':''} title="${esc(x.label)}" aria-label="${esc(x.label)}">${ic}</a>`}).join('');
+ $('#sbar div').innerHTML=h;$('#sbar').hidden=!h}
 function filter(c){
  if(c)cat=c;const cats=[...new Set(posts.map(p=>p.category).filter(Boolean))];
  $('#chips').innerHTML=cats.length?['All',...cats].map(x=>`<button class="${x===cat?'on':''}" data-c="${esc(x)}">${esc(x)}</button>`).join(''):'';

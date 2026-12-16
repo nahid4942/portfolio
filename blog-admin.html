@@ -70,6 +70,8 @@ img,iframe,video{max-width:100%}
  #sp,[data-go=posts].btn.s{flex:1}
  .panel div[style*="display:flex"]{flex-wrap:wrap}
 }
+.sr{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}.sr .two{gap:8px;margin-bottom:8px}
+.sa{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.sa label{margin:0 auto 0 0;display:flex;gap:6px;align-items:center}.sa input{width:auto;min-height:0}
 </style></head><body>
 <div id="login"><form class="box" id="lf"><img class="lg" alt="" style="width:56px;height:56px;margin-bottom:12px"><h1>Blog admin</h1><p class="hint">Sign in to manage posts and page content.</p>
 <label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required>
@@ -88,17 +90,18 @@ const DEMO_PW='admin123'; // demo mode only
 const DEF={brand:{name:'Nahid',role:'Computer science and business analytics engineer. I write about building software and turning data into decisions.'},listTitle:'Recent posts',
  hero:{label:'Welcome',title:'Notes on code, data and the decisions they support',text:'I’m a computer science and business analytics engineer. Here I write about what I build, what I learn and what I get wrong along the way.',image:'',link:'#posts'},
  cta:{title:'Let’s work on something together',text:'Open to internships, data projects and collaborations.',b1:'Email me',b1Link:'index.html#contact',b2:'See my projects',b2Link:'index.html#projects'},
+ socialbar:{photo:'',items:[{label:'Facebook',url:'',icon:'fa-brands fa-facebook-f',on:true},{label:'Instagram',url:'',icon:'fa-brands fa-instagram',on:true},{label:'LinkedIn',url:'',icon:'fa-brands fa-linkedin-in',on:true},{label:'GitHub',url:'',icon:'fa-brands fa-github',on:true},{label:'LeetCode',url:'',icon:'https://cdn.jsdelivr.net/npm/simple-icons@11.14.0/icons/leetcode.svg',on:true},{label:'Gmail',url:'',icon:'fa-solid fa-envelope',on:true},{label:'Portfolio',url:'index.html',icon:'fa-solid fa-briefcase',on:true},{label:'Snapchat',url:'',icon:'fa-brands fa-snapchat',on:true},{label:'Luma',url:'',icon:'fa-solid fa-calendar-days',on:true},{label:'AWS',url:'',icon:'fa-brands fa-aws',on:true},{label:'Google Developer',url:'',icon:'fa-brands fa-google',on:true}]},
  footer:{copy:'© 2026 All rights reserved.',socials:{github:'',linkedin:'',x:'',youtube:'',facebook:'',instagram:'',email:''}}};
 const SPEC={
  hero:[['hero.image','Banner image','img'],['hero.label','Label above the headline'],['hero.title','Headline'],['hero.text','Description','area'],['hero.link','Arrow button link','','Leave empty to hide the arrow']],
  sect:[['brand.name','Your name or blog name'],['brand.role','Short bio in the footer','area'],['listTitle','Posts section title'],['cta.title','Call-to-action title'],['cta.text','Call-to-action text'],['cta.b1','Button 1 text'],['cta.b1Link','Button 1 link'],['cta.b2','Button 2 text'],['cta.b2Link','Button 2 link']],
  foot:[['footer.copy','Copyright text'],...['github','linkedin','x','youtube','facebook','instagram','email'].map(k=>['footer.socials.'+k,(k==='x'?'X':k[0].toUpperCase()+k.slice(1))+(k==='email'?' address':' URL'),'','Leave empty to hide'])]};
-const TABS=[['posts','Posts'],['edit','New post'],['hero','Hero banner'],['sect','Site & section texts'],['foot','Footer & socials'],['ai','AI prompts'],['acct','Account']];
+const TABS=[['posts','Posts'],['edit','New post'],['hero','Hero banner'],['sect','Site & section texts'],['foot','Footer & socials'],['social','Social bar'],['ai','AI prompts'],['acct','Account']];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const get=(o,p)=>p.split('.').reduce((a,k)=>a?.[k],o);
 const put=(o,p,v)=>{const k=p.split('.');let a=o;k.slice(0,-1).forEach(x=>a=a[x]=a[x]||{});a[k.pop()]=v};
-const merge=(a,b)=>{for(const k in b)a[k]=b[k]&&typeof b[k]==='object'?merge(a[k]||{},b[k]):b[k];return a};
+const merge=(a,b)=>{for(const k in b)a[k]=Array.isArray(b[k])?b[k]:b[k]&&typeof b[k]==='object'?merge(a[k]||{},b[k]):b[k];return a};
 const yt=u=>(String(u||'').match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/)||[])[1];
 const toLocalInput=iso=>{const d=new Date(iso);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)};
@@ -131,9 +134,27 @@ function field(p,label,kind,hint,v){
  if(kind==='area')return`<label for="${id}">${label}</label><textarea id="${id}" data-p="${p}">${esc(v)}</textarea>`;
  if(kind==='img')return`<label for="${id}">${label} <span class="hint">upload a file or paste a link</span></label><input id="${id}" data-p="${p}" value="${esc(v)}" placeholder="https://…"><input type="file" accept="image/*" data-for="${id}" style="margin-top:6px"><img class="prev" id="${id}_pv" ${v?`src="${esc(v)}"`:'hidden'} alt="">`;
  return`<label for="${id}">${label} ${hint?`<span class="hint">${hint}</span>`:''}</label><input id="${id}" data-p="${p}" value="${esc(v)}">`}
+const ICONS=[['fa-brands fa-facebook-f','Facebook'],['fa-brands fa-instagram','Instagram'],['fa-brands fa-linkedin-in','LinkedIn'],['fa-brands fa-github','GitHub'],['https://cdn.jsdelivr.net/npm/simple-icons@11.14.0/icons/leetcode.svg','LeetCode'],['fa-solid fa-envelope','Gmail'],['fa-solid fa-briefcase','Portfolio'],['fa-brands fa-snapchat','Snapchat'],['fa-solid fa-calendar-days','Luma'],['fa-brands fa-aws','AWS'],['fa-brands fa-google','Google Developer'],['fa-brands fa-youtube','YouTube'],['fa-brands fa-x-twitter','X'],['fa-brands fa-whatsapp','WhatsApp'],['https://cdn.jsdelivr.net/npm/simple-icons@11.14.0/icons/codeforces.svg','Codeforces'],['fa-solid fa-link','Other link']];
+function socialView(){
+ const b=S.socialbar;
+ $('#main').innerHTML=`<div class="panel"><div class="top"><h2>Social bar</h2><button class="btn s" data-sb="add">Add button</button></div><p class="hint">Buttons without a link stay hidden on the blog. For Gmail, type your email address.</p>
+ ${field('socialbar.photo','Profile picture','img','',b.photo||'')}
+ ${b.items.map((x,i)=>{const l=ICONS.some(o=>o[0]===x.icon)?ICONS:[...ICONS,[x.icon,'Custom']];return`<div class="sr"><div class="two"><input data-f="label" aria-label="Button name" placeholder="Button name" value="${esc(x.label)}"><select data-f="icon" aria-label="Icon">${l.map(o=>`<option value="${esc(o[0])}" ${o[0]===x.icon?'selected':''}>${esc(o[1])}</option>`).join('')}</select></div><input data-f="url" aria-label="Link" placeholder="https://…" value="${esc(x.url)}"><div class="sa"><label><input type="checkbox" data-f="on" ${x.on!==false?'checked':''}> Show</label><button class="btn s sm" data-sb="up" data-i="${i}">Move up</button><button class="btn s sm" data-sb="down" data-i="${i}">Move down</button><button class="btn d sm" data-sb="del" data-i="${i}">Delete</button></div></div>`}).join('')}
+ <div style="margin-top:20px"><button class="btn" data-sb="save">Save social bar</button></div></div>`}
+function readBar(){
+ S.socialbar.photo=$('#f_socialbar_photo').value.trim();
+ S.socialbar.items=[...document.querySelectorAll('.sr')].map(r=>{const g=k=>r.querySelector(`[data-f=${k}]`);return{label:g('label').value.trim(),icon:g('icon').value,url:g('url').value.trim(),on:g('on').checked}})}
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-sb]');if(!t)return;
+ readBar();const a=S.socialbar.items,i=+t.dataset.i,m=t.dataset.sb;
+ if(m==='save'){try{await saveSettings();toast('Saved')}catch(x){toast('Could not save: '+x.message)}return}
+ if(m==='add')a.push({label:'',url:'',icon:'fa-solid fa-link',on:true});
+ else if(m==='del'){if(!confirm('Delete this button?'))return;a.splice(i,1)}
+ else{const j=m==='up'?i-1:i+1;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]]}
+ socialView()});
 function view(v){
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
  const m=$('#main');
+ if(v==='social')return socialView();
  if(v==='posts'){m.innerHTML=`<div class="panel"><div class="top"><h2>Posts (${posts.length})</h2><button class="btn" data-go="new">New post</button></div>${posts.map(p=>{const t=p.image_url||(yt(p.youtube_url)?`https://img.youtube.com/vi/${yt(p.youtube_url)}/default.jpg`:'');return`<div class="row">${t?`<img src="${esc(t)}" alt="">`:'<div class="ph"></div>'}<div class="t"><b>${esc(p.title)}</b><span>${new Date(p.published_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})} · ${esc(p.category||'No category')}</span></div>${new Date(p.published_at)>new Date()?'<span class="pill" style="background:#fef3c7;color:#92400e">Scheduled</span>':''}<span class="pill">${esc(p.type)}</span><button class="btn s sm" data-edit="${esc(p.id)}">Edit</button><button class="btn d sm" data-del="${esc(p.id)}">Delete</button></div>`}).join('')||'<p class="hint" style="padding:20px 0">No posts yet. Add your first one.</p>'}</div>`}
  else if(v==='edit'){const p=cur||{type:'article',published_at:new Date().toISOString()};
   m.innerHTML=`<div class="panel"><div class="top"><h2>${p.id?'Edit post':'New post'}</h2></div>
