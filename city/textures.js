@@ -183,3 +183,46 @@ export function drawItem(c, it) {
     g.fillStyle = col; g.font = `800 26px ${FONT}`; g.fillText('Press E  →  ' + it.links[0][0] + ' ↗', 48, SH - 40);
   }
 }
+
+/* ---------- night ---------- */
+/* Emissive map for facades: 4x4 window modules with a random mix of lit and dark windows.
+   Used with texture.repeat = 1/4 so the pattern doesn't repeat every module. */
+export function litWindows(kind, seed = 1) {
+  const c = canvas(512, 512), g = c.getContext('2d');
+  let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
+  const warm = ['#ffd58a', '#ffe7b0', '#fff2d0', '#ffc76b', '#cfe6ff'];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const x = i * 128, y = j * 128, lit = r() < .55, c2 = warm[r() * warm.length | 0];
+    const rects = kind === 'office' ? [[3, 26, 59, 76], [66, 26, 59, 76]] : kind === 'glass' ? [[5, 8, 56, 112], [67, 8, 56, 112]] : [[14, 14, 44, 96], [70, 14, 44, 96]];
+    for (const [a, b, w, h] of rects) {
+      if (!(lit || r() < .2)) continue;
+      g.fillStyle = c2; g.globalAlpha = .55 + r() * .45; g.fillRect(x + a, y + b, w, h);
+    }
+    g.globalAlpha = 1;
+  }
+  const t = tex(c, true); t.repeat.set(.25, .25); return t;
+}
+export function glowTex() {
+  const c = canvas(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,220,150,1)'); gr.addColorStop(.4, 'rgba(255,200,120,.45)'); gr.addColorStop(1, 'rgba(255,190,110,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c);
+}
+export function parkingSign() {
+  const c = canvas(256, 256), g = c.getContext('2d');
+  g.fillStyle = '#1d5fd1'; rr(g, 6, 6, 244, 244, 30); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 10; rr(g, 20, 20, 216, 216, 22); g.stroke();
+  g.fillStyle = '#fff'; g.font = `800 180px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', 128, 140);
+  return tex(c);
+}
+export function menuBoard(drinks) {
+  const c = canvas(512, 384), g = c.getContext('2d');
+  g.fillStyle = '#2b1b12'; g.fillRect(0, 0, 512, 384); g.strokeStyle = '#c89b6d'; g.lineWidth = 8; g.strokeRect(8, 8, 496, 368);
+  g.fillStyle = '#f5e6d3'; g.font = `800 44px ${FONT}`; g.textAlign = 'center'; g.fillText('☕ MENU', 256, 66);
+  g.textAlign = 'left'; g.font = `600 30px ${FONT}`;
+  drinks.forEach((d, i) => { g.fillStyle = '#f5e6d3'; g.fillText(d.emoji + ' ' + d.name, 40, 130 + i * 58); g.fillStyle = '#c89b6d'; g.textAlign = 'right'; g.fillText(d.short, 472, 130 + i * 58); g.textAlign = 'left'; });
+  return tex(c);
+}
+export function starsTex() {
+  const c = canvas(32, 32), g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return tex(c);
+}
