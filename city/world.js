@@ -7,24 +7,24 @@ import * as T from './textures.js';
 export const BLOCK = 44, ROAD = 14, P = BLOCK + ROAD, HALF = BLOCK / 2, WALK = 3, LANE = 3.3;
 const LOT = 11;          // lot centre offset from block centre along x
 const FRONT = 13;        // building front face offset from block centre along z
-const CURB = 0.18, GRASS = 0.2;
+export const CURB = 0.18, GRASS = 0.2;
 
 /* ---------- small helpers ---------- */
 export const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 export const rng = seed => { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; };
-const M4 = (x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
+export const M4 = (x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const cyl = (rt, rb, h, n = 10) => new THREE.CylinderGeometry(rt, rb, h, n);
+export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+export const cyl = (rt, rb, h, n = 10) => new THREE.CylinderGeometry(rt, rb, h, n);
 const lighten = (hex, k) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
 
 /* Material cache */
 const MAT = {};
-const std = (key, o) => MAT[key] || (MAT[key] = new THREE.MeshStandardMaterial({ roughness: .85, metalness: 0, ...o }));
-const col = (hex, extra = {}) => std('c' + hex + JSON.stringify(extra), { color: hex, ...extra });
+export const std = (key, o) => MAT[key] || (MAT[key] = new THREE.MeshStandardMaterial({ roughness: .85, metalness: 0, ...o }));
+export const col = (hex, extra = {}) => std('c' + hex + JSON.stringify(extra), { color: hex, ...extra });
 
 /* Merges many geometries per material into one mesh each. */
-class Batch {
+export class Batch {
   constructor() { this.m = new Map(); }
   add(mat, geo, matrix) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -151,6 +151,12 @@ export function makeCar(color, opt = {}) {
   const wg = cyl(wr, wr, .3, 12); wg.rotateZ(Math.PI / 2);
   const wm = col('#1b1d20'), hub = col('#c7ccd1'), hg = cyl(wr * .52, wr * .52, .32, 8); hg.rotateZ(Math.PI / 2);
   [[-wx, -wz], [wx, -wz], [-wx, wz], [wx, wz]].forEach(([x, z]) => { add(wg, wm, x, wr, z, 'wheel'); add(hg, hub, x, wr, z); });
+  if (opt.police) {
+    add(box(1.92, .5, 1.6), col('#1f2329'), 0, .62, -1.3); add(box(1.92, .5, 1.3), col('#1f2329'), 0, .62, 1.5);
+    add(box(1.4, .1, .3), dark, 0, 1.6, .2);
+    const red = new THREE.MeshStandardMaterial({ color: '#ff2a2a', emissive: '#ff2a2a', emissiveIntensity: 1 }), blue = new THREE.MeshStandardMaterial({ color: '#2a5bff', emissive: '#2a5bff', emissiveIntensity: 1 });
+    add(box(.6, .18, .3), red, -.36, 1.72, .2, 'pr'); add(box(.6, .18, .3), blue, .36, 1.72, .2, 'pb');
+  }
   if (opt.ambulance) { add(box(1.95, 1.5, 2.6), col('#f4f4f4'), 0, 1.45, .8); add(box(.8, .2, .3), std('siren', { color: '#e11', emissive: '#f22', emissiveIntensity: .8 }), 0, 2.3, -.4); }
   g.userData = { type, len, wr };
   return g;
@@ -160,10 +166,10 @@ export const randomCarType = r => { const x = r(); return x < .5 ? 'sedan' : x <
 
 /* Drive-thru café menu: each drink gives a temporary buff. */
 export const DRINKS = [
-  { id: 'espresso', emoji: '☕', name: 'Espresso', short: '+35% accel', desc: 'A quick shot. Much faster acceleration for 40 s.', secs: 40, acc: 1.35, max: 1, eco: 1 },
-  { id: 'latte', emoji: '🥛', name: 'Latte', short: '+15% speed', desc: 'Smooth and steady. Higher top speed for 60 s.', secs: 60, acc: 1, max: 1.15, eco: 1 },
-  { id: 'cappuccino', emoji: '🍵', name: 'Cappuccino', short: '-30% fuel use', desc: 'Calm driving. Uses 30% less fuel for 90 s.', secs: 90, acc: 1, max: 1, eco: .7 },
-  { id: 'mocha', emoji: '🧋', name: 'Iced Mocha', short: 'sugar rush', desc: 'A bit of everything: +15% accel and speed for 45 s.', secs: 45, acc: 1.15, max: 1.1, eco: 1 }
+  { id: 'espresso', emoji: '☕', name: 'Espresso', price: 4, short: '+35% accel', desc: 'A quick shot. Much faster acceleration for 40 s.', secs: 40, acc: 1.35, max: 1, eco: 1 },
+  { id: 'latte', emoji: '🥛', name: 'Latte', price: 5, short: '+15% speed', desc: 'Smooth and steady. Higher top speed for 60 s.', secs: 60, acc: 1, max: 1.15, eco: 1 },
+  { id: 'cappuccino', emoji: '🍵', name: 'Cappuccino', price: 5, short: '-30% fuel use', desc: 'Calm driving. Uses 30% less fuel for 90 s.', secs: 90, acc: 1, max: 1, eco: .7 },
+  { id: 'mocha', emoji: '🧋', name: 'Iced Mocha', price: 6, short: 'sugar rush', desc: 'A bit of everything: +15% accel and speed for 45 s.', secs: 45, acc: 1.15, max: 1.1, eco: 1 }
 ];
 
 /* Cockpit details visible from the driver's seat. */
@@ -225,7 +231,7 @@ export function buildWorld(scene, sectors, opts = {}) {
   const roofGrey = col('#a8acb1'), slate = col('#4a5160'), roofMat = col('#4a5160', { flatShading: true }), asphalt = col('#3d4046', { roughness: .95 }), sidewalk = col('#d8d8d3'), grass = col('#79c043');
   const lineMat = col('#f4f4f4', { roughness: .7 }), glassMat = std('glassW', { color: '#7aa7d6', roughness: .15, metalness: .3, emissive: '#ffcf7a', emissiveIntensity: 0 });
   const bayWall = col('#c3c6ca'), bayFloor = col('#9a9c9f'), warmLit = std('warmLit', { color: '#ffe2ad', emissive: '#ffd089', emissiveIntensity: .25 });
-  const benches = [], services = [], emptyLots = [], signMats = [];
+  const benches = [], services = [], emptyLots = [], signMats = [], spaces = [];
   const garageMat = std('garage', { map: T.garageTex(), roughness: .6 });
   const interior = new THREE.MeshBasicMaterial({ color: '#15171b' }), warm = new THREE.MeshBasicMaterial({ color: '#ffd89a' });
   const helipad = std('helipad', { map: T.helipadTex(), roughness: .8 }), solar = std('solar', { map: T.solarTex(), roughness: .3, metalness: .4 });
@@ -258,15 +264,6 @@ export function buildWorld(scene, sectors, opts = {}) {
       if (i < GW) mark(x + ROAD / 2 + 2, z + k, 3, .6);
       if (j > 0) mark(x + k, z - ROAD / 2 - 2, .6, 3);
       if (j < GH) mark(x + k, z + ROAD / 2 + 2, .6, 3);
-    }
-    // traffic light on one corner of inner intersections
-    if (i > 0 && i < GW && j > 0 && j < GH) {
-      const px = x + ROAD / 2 + .9, pz = z + ROAD / 2 + .9;
-      S.add(darkGrey, cyl(.12, .14, 5.2, 6), M4(px, 2.6, pz));
-      S.add(darkGrey, box(.14, .14, 3.6), M4(px, 5, pz - 1.8));
-      S.add(black, box(.5, 1.3, .45), M4(px, 4.4, pz - 3.4));
-      ['#e23b3b', '#f2c12e', '#3ccf5a'].forEach((c, k) => S.add(std('tlight' + c, { color: c, emissive: c, emissiveIntensity: k === 2 ? 1 : .15 }), new THREE.SphereGeometry(.13, 8, 6), M4(px, 4.8 - k * .4, pz - 3.16)));
-      obstacles.circle(px, pz, .4);
     }
   }
 
@@ -452,12 +449,22 @@ export function buildWorld(scene, sectors, opts = {}) {
     const doorOb = obBox(lot, bx0, -.05, bx1, .3);
     for (const s of [-1, 1]) { const p = toWorld(lot, SX + s * 2.2, SZ); obstacles.circle(p.x, p.z, .45); }
     if (style === 'house') obBox(lot, -5.8, .2, -1, 2.6);
+    let secretDoor = null;
+    if (opts.secret && it.sector.id === 'hq' && !buildings.length) {   // a small door on the side of HQ: the hidden room
+      const sxw = -w / 2 - .06;
+      add(col('#5b3a2e'), box(.14, 2.3, 1.2), sxw, GRASS + 1.15, -9.5);
+      add(col('#c9a227', { metalness: .6, roughness: .3 }), new THREE.SphereGeometry(.06, 8, 6), sxw - .1, GRASS + 1.1, -9.1);
+      const ht = T.heartTex(), hm = std('heartKey', { map: ht, emissive: '#ffffff', emissiveMap: ht, emissiveIntensity: .8, transparent: true });
+      const hk = new THREE.Mesh(new THREE.PlaneGeometry(.34, .34), hm); hk.position.set(sxw - .02, GRASS + 1.45, -8.65); hk.rotation.y = -Math.PI / 2; grp.add(hk);
+      signMats.push(hm);
+      const p = toWorld(lot, -w / 2 - 1.3, -9.5); secretDoor = { x: p.x, z: p.z, key: hk };
+    }
 
     const dp = toWorld(lot, gx, 12.2), fr = toWorld(lot, gx, 4), b0 = toWorld(lot, bx0 + .3, -BAY + .4), b1 = toWorld(lot, bx1 - .3, -.4);
     const bayC = toWorld(lot, gx, -BAY / 2 + .2);
     // heading = direction of travel in the lane nearest the door (right-hand traffic)
     const rec = {
-      it, door, gh, t: 0, screen, doorPoint: dp, front: fr, heading: lot.b > 0 ? Math.PI / 2 : -Math.PI / 2, lot, gx,
+      it, door, gh, t: 0, screen, secretDoor, doorPoint: dp, front: fr, heading: lot.b > 0 ? Math.PI / 2 : -Math.PI / 2, lot, gx,
       bay: { x0: Math.min(b0.x, b1.x), x1: Math.max(b0.x, b1.x), z0: Math.min(b0.z, b1.z), z1: Math.max(b0.z, b1.z), cx: bayC.x, cz: bayC.z, h: lot.b > 0 ? 0 : Math.PI }
     };
     doorOb.door = rec;
@@ -530,15 +537,23 @@ export function buildWorld(scene, sectors, opts = {}) {
       // lane markings
       for (let z = 7; z > -12; z -= 2.5) add(lineMat, box(.2, .02, 1.2), 4.6, GRASS + .05, z);
       // patio tables with umbrellas (people sit here)
-      for (const [tx, tz] of [[-7.5, -2.6], [-3.6, -2.6]]) {
+      const chairs = [];
+      for (const [tx, tz] of [[-6.6, -.6], [-2.6, -.6]]) {
         add(white, cyl(.5, .5, .06, 12), tx, GRASS + .78, tz); add(darkGrey, cyl(.05, .05, .78, 6), tx, GRASS + .39, tz);
         add(darkGrey, cyl(.04, .04, 2.4, 6), tx, GRASS + 1.2, tz); add(std('umb', { color: '#c0392b', flatShading: true }), new THREE.ConeGeometry(1.4, .6, 8), tx, GRASS + 2.5, tz);
-        for (const s of [-1, 1]) { add(col('#6b4226'), box(.45, .45, .45), tx + s * .85, GRASS + .22, tz); add(col('#6b4226'), box(.08, .5, .45), tx + s * 1.05, GRASS + .65, tz); const wpt = toWorld(lot, tx + s * .85, tz); benches.push({ x: wpt.x, z: wpt.z, ry: lot.ry + (s > 0 ? Math.PI / 2 : -Math.PI / 2), y: GRASS + .45, chair: true }); }
+        for (const s of [-1, 1]) { add(col('#6b4226'), box(.45, .45, .45), tx + s * .85, GRASS + .22, tz); add(col('#6b4226'), box(.08, .5, .45), tx + s * 1.05, GRASS + .65, tz); const wpt = toWorld(lot, tx + s * .85, tz); const ap = toWorld(lot, tx + s * .85, -1.9), ch = { ap, x: wpt.x, z: wpt.z, ry: lot.ry + (s > 0 ? Math.PI / 2 : -Math.PI / 2), y: GRASS + .45, chair: true }; benches.push(ch); chairs.push(ch); }
         const p = toWorld(lot, tx, tz); obstacles.circle(p.x, p.z, 1.1);
       }
       obBox(lot, -9.7, -12.7, -.3, -5.3);
-      const win = toWorld(lot, 1.9, -9);
-      services.push({ type: 'cafe', x: win.x, z: win.z, icon, road, heading, label: 'Drive-thru café' });
+      // walk-up counter for people on foot
+      add(brown, box(2.6, 1.1, .6), -7.4, GRASS + .55, -4.2);
+      add(col('#e9d8bd'), box(2.8, .08, .8), -7.4, GRASS + 1.14, -4.2);
+      for (const s of [-1, 1]) add(brown, box(.2, 1.1, 1.2), -7.4 + s * 1.4, GRASS + .55, -4.8);
+      add(warmLit, box(2.2, .9, .06), -7.4, GRASS + 1.9, -5.42);
+      plate('ORDER HERE', '#6b4226', true, 2.4, -7.4, GRASS + 2.75, -5.4);
+      obBox(lot, -8.8, -5.4, -6, -3.85);
+      const win = toWorld(lot, 1.9, -9), ctr = toWorld(lot, -7.4, -3.1), bar = toWorld(lot, -7.4, -4.85), entry = toWorld(lot, -4.6, 8.5), mid = toWorld(lot, -4.6, -2.3);
+      services.push({ type: 'cafe', x: win.x, z: win.z, icon, road, heading, label: 'Drive-thru café', counter: { x: ctr.x, z: ctr.z, h: lot.ry }, barista: { x: bar.x, z: bar.z, h: lot.ry + Math.PI }, entry, mid, chairs });
     } else if (kind === 'garage') {
       const conc = col('#b9bbbe'), blue = col('#1d5fd1');
       for (const lv of [3.4, 6.8]) {
@@ -587,7 +602,8 @@ export function buildWorld(scene, sectors, opts = {}) {
       for (let row = -1; row <= 1; row += 2) for (let k = -4; k <= 4; k++) {
         const x = cx + k * 3.6, z = cz + row * 9;
         S.add(lineMat, plane, M4(x - 1.8, GRASS + .05, z, 0, 0, 0, .15, 1, 6));
-        if (r() < .7) {
+        if (r() >= .7) spaces.push({ x, z, h: row > 0 ? 0 : Math.PI, lot: true });
+        else {
           const car = makeCar(randomCarColor(r), { type: randomCarType(r) });
           S.addObject(car, M4(x, GRASS, z, row > 0 ? 0 : Math.PI));
           obstacles.box(x - 1.1, z - 2.3, x + 1.1, z + 2.3);
@@ -665,5 +681,5 @@ export function buildWorld(scene, sectors, opts = {}) {
   const onSlab = (x, z) => { const b = blockAt(x, z); if (!b) return false; return Math.abs(x - b.i * P) < HALF && Math.abs(z - b.j * P) < HALF; };
   const night = { facades: Object.values(mFacade), glass: glassMat, lamp: lampMat, warm: warmLit, signs: signMats, hl: std('hl', { color: '#fff7d6', emissive: '#fff1b8', emissiveIntensity: .6 }), tl: std('tl', { color: '#c81e1e', emissive: '#c81e1e', emissiveIntensity: .4 }) };
   const blocks = []; for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) blocks.push({ x: i * P, z: j * P, sector: cells[j * GW + i] });
-  return { root, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night };
+  return { root, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night, spaces, HALF, ROAD };
 }
