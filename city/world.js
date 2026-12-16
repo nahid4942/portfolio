@@ -59,7 +59,7 @@ export class Obstacles {
       const k = this.key(i, j); if (!this.g.has(k)) this.g.set(k, []); this.g.get(k).push(o);
     }
   }
-  box(x0, z0, x1, z1) { const o = { t: 'b', x0, z0, x1, z1 }; this.insert(o, x0, z0, x1, z1); }
+  box(x0, z0, x1, z1) { const o = { t: 'b', x0, z0, x1, z1 }; this.insert(o, x0, z0, x1, z1); return o; }
   circle(x, z, r) { const o = { t: 'c', x, z, r }; this.insert(o, x - r, z - r, x + r, z + r); }
   near(x, z) {
     const c = this.cell, i = Math.floor(x / c), j = Math.floor(z / c), out = new Set();
@@ -87,25 +87,84 @@ export function layout(sectors) {
 
 /* ---------- vehicles ---------- */
 const CAR_COLORS = ['#f4c430', '#d93a2b', '#2f6fd6', '#f2f2f2', '#c9b48f', '#3fa34d', '#4a4f57', '#f08a24', '#57b7e0'];
+export const PAINTS = ['#e8483b', '#2f6fd6', '#f4c430', '#f2f2f2', '#1f2329', '#3fa34d', '#8b5cf6', '#f08a24', '#57b7e0', '#c9b48f'];
+/* Player-selectable cars. range = metres on a full tank, eye = driver eye height. */
+export const CAR_TYPES = {
+  sedan: { name: 'City Sedan', acc: 13, max: 24, boost: 34, range: 3200, eye: 1.46, desc: 'Balanced everyday car.' },
+  sports: { name: 'Sports Coupe', acc: 19, max: 33, boost: 45, range: 2000, eye: 1.28, desc: 'Fast and thirsty, sits low.' },
+  suv: { name: 'SUV', acc: 11, max: 23, boost: 31, range: 3000, eye: 1.86, desc: 'High seat, good view.' },
+  pickup: { name: 'Pickup Truck', acc: 11.5, max: 22, boost: 30, range: 3700, eye: 1.8, desc: 'Rugged, long range.' },
+  van: { name: 'Camper Van', acc: 9, max: 19, boost: 26, range: 4400, eye: 2.0, desc: 'Slow, but it goes forever.' },
+  taxi: { name: 'City Taxi', acc: 13.5, max: 25, boost: 35, range: 3400, eye: 1.46, paint: '#f4c430', desc: 'Yellow, iconic, reliable.' }
+};
 export function makeCar(color, opt = {}) {
-  const g = new THREE.Group(), paint = col(color, { roughness: .45, metalness: .1 });
+  const type = opt.type || (opt.taxi ? 'taxi' : 'sedan');
+  const g = new THREE.Group(), paint = col(type === 'taxi' ? '#f4c430' : color, { roughness: .45, metalness: .1 });
+  const glass = col('#26303c', { roughness: .15, metalness: .4 }), grey = col('#9aa0a6'), dark = col('#2a2d33');
   const add = (geo, mat, x, y, z, name) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (name) m.name = name; m.castShadow = true; g.add(m); return m; };
-  add(box(1.9, .62, 4.3), paint, 0, .58, 0);
-  add(box(1.86, .2, 1.35), paint, 0, .98, -1.45);
-  add(box(1.86, .18, .8), paint, 0, .97, 1.7);
-  add(box(1.72, .6, 2.1), col('#26303c', { roughness: .15, metalness: .4 }), 0, 1.18, .15, 'cabin');
-  add(box(1.66, .1, 1.7), paint, 0, 1.52, .2, 'roof');
-  add(box(1.96, .26, .22), col('#9aa0a6'), 0, .36, -2.17); add(box(1.96, .26, .22), col('#9aa0a6'), 0, .36, 2.17);
   const hl = std('hl', { color: '#fff7d6', emissive: '#fff1b8', emissiveIntensity: .6 }), tl = std('tl', { color: '#c81e1e', emissive: '#c81e1e', emissiveIntensity: .4 });
-  [-.62, .62].forEach(x => { add(box(.42, .16, .06), hl, x, .72, -2.16); add(box(.42, .16, .06), tl, x, .72, 2.16); });
-  const wg = cyl(.38, .38, .3, 12); wg.rotateZ(Math.PI / 2);
-  const wm = col('#1b1d20'), hub = col('#c7ccd1'), hg = cyl(.2, .2, .32, 8); hg.rotateZ(Math.PI / 2);
-  [[-.92, -1.38], [.92, -1.38], [-.92, 1.38], [.92, 1.38]].forEach(([x, z]) => { add(wg, wm, x, .38, z, 'wheel'); add(hg, hub, x, .38, z); });
-  if (opt.taxi) add(box(.6, .22, .3), col('#ffffff'), 0, 1.68, .2);
+  let wr = .38, wz = 1.38, wx = .92, len = 4.3, lightY = .72;
+  if (type === 'sports') {
+    wr = .36; len = 4.4; lightY = .6;
+    add(box(1.98, .5, 4.4), paint, 0, .5, 0);
+    add(box(1.9, .14, 1.6), paint, 0, .8, -1.35);
+    add(box(1.6, .46, 1.7), glass, 0, .98, .35, 'cabin');
+    add(box(1.5, .08, 1.2), paint, 0, 1.24, .45, 'roof');
+    add(box(1.86, .08, .4), dark, 0, 1.05, 2.05); for (const s of [-1, 1]) add(box(.08, .3, .1), dark, s * .7, .88, 2.05);
+    add(box(2.02, .2, .3), dark, 0, .3, -2.2); add(box(2.02, .2, .26), dark, 0, .3, 2.2);
+  } else if (type === 'suv') {
+    wr = .46; wz = 1.5; wx = .96; len = 4.6; lightY = .95;
+    add(box(2.02, .86, 4.6), paint, 0, .86, 0);
+    add(box(1.96, .22, 1.2), paint, 0, 1.38, -1.65);
+    add(box(1.9, .72, 2.8), glass, 0, 1.64, .45, 'cabin');
+    add(box(1.86, .12, 2.6), paint, 0, 2.05, .5, 'roof');
+    for (const s of [-1, 1]) add(box(.08, .08, 2.4), grey, s * .8, 2.15, .5);
+    add(box(2.06, .3, .24), dark, 0, .5, -2.32); add(box(2.06, .3, .24), dark, 0, .5, 2.32);
+  } else if (type === 'pickup') {
+    wr = .44; wz = 1.55; wx = .95; len = 5; lightY = .9;
+    add(box(2, .8, 5), paint, 0, .8, 0);
+    add(box(1.96, .2, 1.3), paint, 0, 1.3, -1.85);
+    add(box(1.9, .7, 1.7), glass, 0, 1.55, -.45, 'cabin');
+    add(box(1.86, .12, 1.6), paint, 0, 1.94, -.45, 'roof');
+    add(box(1.84, .05, 2.1), dark, 0, 1.22, 1.35);
+    for (const s of [-1, 1]) add(box(.1, .42, 2.2), paint, s * .95, 1.42, 1.35);
+    add(box(2, .42, .1), paint, 0, 1.42, 2.45);
+    add(box(2.04, .3, .24), grey, 0, .45, -2.55); add(box(2.04, .3, .24), grey, 0, .45, 2.55);
+  } else if (type === 'van') {
+    wr = .42; wz = 1.6; wx = .94; len = 4.9; lightY = .85;
+    add(box(2.02, 1.9, 4.2), paint, 0, 1.35, .3);
+    add(box(2.0, .7, .9), paint, 0, .8, -2.0);
+    add(box(2.04, .62, 3.2), glass, 0, 1.75, .35, 'cabin');
+    add(box(1.9, .16, 3.8), col('#f2f2f2'), 0, 2.38, .3, 'roof');
+    add(box(1.96, .5, .3), glass, 0, 1.75, -1.75, 'cabin');
+    add(box(2.06, .3, .22), grey, 0, .45, -2.45); add(box(2.06, .3, .22), grey, 0, .45, 2.45);
+  } else {   // sedan / taxi
+    add(box(1.9, .62, 4.3), paint, 0, .58, 0);
+    add(box(1.86, .2, 1.35), paint, 0, .98, -1.45);
+    add(box(1.86, .18, .8), paint, 0, .97, 1.7);
+    add(box(1.72, .6, 2.1), glass, 0, 1.18, .15, 'cabin');
+    add(box(1.66, .1, 1.7), paint, 0, 1.52, .2, 'roof');
+    add(box(1.96, .26, .22), grey, 0, .36, -2.17); add(box(1.96, .26, .22), grey, 0, .36, 2.17);
+    if (type === 'taxi') add(box(.6, .22, .3), col('#ffffff', { emissive: '#fff4c2', emissiveIntensity: .3 }), 0, 1.68, .2);
+  }
+  [-.62, .62].forEach(x => { add(box(.42, .16, .06), hl, x, lightY, -len / 2 - .02); add(box(.42, .16, .06), tl, x, lightY, len / 2 + .02); });
+  const wg = cyl(wr, wr, .3, 12); wg.rotateZ(Math.PI / 2);
+  const wm = col('#1b1d20'), hub = col('#c7ccd1'), hg = cyl(wr * .52, wr * .52, .32, 8); hg.rotateZ(Math.PI / 2);
+  [[-wx, -wz], [wx, -wz], [-wx, wz], [wx, wz]].forEach(([x, z]) => { add(wg, wm, x, wr, z, 'wheel'); add(hg, hub, x, wr, z); });
   if (opt.ambulance) { add(box(1.95, 1.5, 2.6), col('#f4f4f4'), 0, 1.45, .8); add(box(.8, .2, .3), std('siren', { color: '#e11', emissive: '#f22', emissiveIntensity: .8 }), 0, 2.3, -.4); }
+  g.userData = { type, len, wr };
   return g;
 }
 export const randomCarColor = r => CAR_COLORS[Math.floor(r() * CAR_COLORS.length)];
+export const randomCarType = r => { const x = r(); return x < .5 ? 'sedan' : x < .62 ? 'taxi' : x < .76 ? 'suv' : x < .86 ? 'pickup' : x < .94 ? 'van' : 'sports'; };
+
+/* Drive-thru café menu: each drink gives a temporary buff. */
+export const DRINKS = [
+  { id: 'espresso', emoji: '☕', name: 'Espresso', short: '+35% accel', desc: 'A quick shot. Much faster acceleration for 40 s.', secs: 40, acc: 1.35, max: 1, eco: 1 },
+  { id: 'latte', emoji: '🥛', name: 'Latte', short: '+15% speed', desc: 'Smooth and steady. Higher top speed for 60 s.', secs: 60, acc: 1, max: 1.15, eco: 1 },
+  { id: 'cappuccino', emoji: '🍵', name: 'Cappuccino', short: '-30% fuel use', desc: 'Calm driving. Uses 30% less fuel for 90 s.', secs: 90, acc: 1, max: 1, eco: .7 },
+  { id: 'mocha', emoji: '🧋', name: 'Iced Mocha', short: 'sugar rush', desc: 'A bit of everything: +15% accel and speed for 45 s.', secs: 45, acc: 1.15, max: 1.1, eco: 1 }
+];
 
 /* Cockpit details visible from the driver's seat. */
 export function makeCockpit() {
@@ -120,6 +179,9 @@ export function makeCockpit() {
   m(box(1.74, .05, 1.5), trim, 0, 1.73, .55);
   m(box(.24, .07, .03), col('#3b414c'), 0, 1.6, -.2);
   m(box(.3, .08, .02), std('gauge', { color: '#0b0d10', emissive: '#4cc2ff', emissiveIntensity: .35 }), -.36, 1.07, -.72);
+  const cup = new THREE.Group(); cup.name = 'cup'; cup.visible = false;
+  const c1 = new THREE.Mesh(cyl(.05, .04, .15, 10), col('#f5f1ea')); const c2 = new THREE.Mesh(cyl(.054, .054, .025, 10), col('#4a2c1a')); c2.position.y = .085;
+  const c3 = new THREE.Mesh(cyl(.052, .046, .05, 10), col('#8b5a3c')); c3.position.y = .01; cup.add(c1, c2, c3); cup.position.set(.2, 1.1, -.6); g.add(cup);
   g.name = 'cockpit';
   return g;
 }
@@ -136,16 +198,34 @@ export function buildWorld(scene, sectors, opts = {}) {
   const L = layout(sectors), GW = L.W, GH = L.H;
   const root = new THREE.Group(); scene.add(root);
   const S = new Batch(), obstacles = new Obstacles();
+  /* ---------- per-building geometry ---------- */
+  const BAY = 7;   // garage depth: the car can drive all the way in
+  // Box whose UVs are anchored to building-local space, so window modules line up across pieces.
+  const fbox = (x0, x1, y0, y1, z0, z1) => {
+    const g = box(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      const y = (p.getY(i) - GRASS) / 3.2;
+      if (Math.abs(n.getY(i)) > .5) uv.setXY(i, .01, .01);
+      else if (Math.abs(n.getX(i)) > .5) uv.setXY(i, p.getZ(i) / 3.2, y);
+      else uv.setXY(i, p.getX(i) / 3.2, y);
+    }
+    return g;
+  };
+  const obBox = (lot, x0, z0, x1, z1) => { const a = toWorld(lot, x0, z0), b = toWorld(lot, x1, z1); return obstacles.box(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)); };
   const trees = [], lamps = [];
   const buildings = [], districts = [];
   const cells = Array.from({ length: GW * GH }, () => null);
 
   // textures / materials
   const FX = { office: T.facade('office'), glass: T.facade('glass'), tower: T.facade('tower') };
-  const mFacade = { office: std('f_office', { map: FX.office, roughness: .6 }), glass: std('f_glass', { map: FX.glass, roughness: .35, metalness: .3 }), tower: std('f_tower', { map: FX.tower, roughness: .6 }) };
+  const lit = k => ({ emissive: '#ffffff', emissiveMap: T.litWindows(k, k.length * 7919), emissiveIntensity: 0 });
+  const mFacade = { office: std('f_office', { map: FX.office, roughness: .6, ...lit('office') }), glass: std('f_glass', { map: FX.glass, roughness: .35, metalness: .3, ...lit('glass') }), tower: std('f_tower', { map: FX.tower, roughness: .6, ...lit('tower') }) };
   const white = col('#f3f3f0'), offWhite = col('#e4e4df'), concrete = col('#c9c9c4'), darkGrey = col('#3b3f46'), black = col('#202328');
   const roofGrey = col('#a8acb1'), slate = col('#4a5160'), roofMat = col('#4a5160', { flatShading: true }), asphalt = col('#3d4046', { roughness: .95 }), sidewalk = col('#d8d8d3'), grass = col('#79c043');
-  const lineMat = col('#f4f4f4', { roughness: .7 }), glassMat = col('#7aa7d6', { roughness: .15, metalness: .3 });
+  const lineMat = col('#f4f4f4', { roughness: .7 }), glassMat = std('glassW', { color: '#7aa7d6', roughness: .15, metalness: .3, emissive: '#ffcf7a', emissiveIntensity: 0 });
+  const bayWall = col('#c3c6ca'), bayFloor = col('#9a9c9f'), warmLit = std('warmLit', { color: '#ffe2ad', emissive: '#ffd089', emissiveIntensity: .25 });
+  const benches = [], services = [], emptyLots = [], signMats = [];
   const garageMat = std('garage', { map: T.garageTex(), roughness: .6 });
   const interior = new THREE.MeshBasicMaterial({ color: '#15171b' }), warm = new THREE.MeshBasicMaterial({ color: '#ffd89a' });
   const helipad = std('helipad', { map: T.helipadTex(), roughness: .8 }), solar = std('solar', { map: T.solarTex(), roughness: .3, metalness: .4 });
@@ -214,8 +294,9 @@ export function buildWorld(scene, sectors, opts = {}) {
       const cx = i * P, cz = j * P; slab(cx, cz);
       for (const [a, b] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
         const lot = lotPlace(cx, cz, a, b), it = sec.items[n++];
-        if (it) buildings.push(building(it, lot));
-        else miniPark(lot);
+        if (it && it.service) serviceLot(it.service, lot, it);
+        else if (it) buildings.push(building(it, lot));
+        else emptyLots.push(lot);
       }
     }
     // district pylon at the first block's corner
@@ -228,21 +309,38 @@ export function buildWorld(scene, sectors, opts = {}) {
     lab.visible = false; lab.userData.overview = true; root.add(lab); districts[k].label = lab;
   });
 
+  // Extra fuel stations on up to two empty lots far from the Service Center, the rest become pocket parks.
+  const home = services[0] ? services[0].icon : { x: 0, z: 0 };
+  emptyLots.sort((a, b) => Math.hypot(b.ox - home.x, b.oz - home.z) - Math.hypot(a.ox - home.x, a.oz - home.z));
+  const fuelLots = [];
+  for (const lot of emptyLots) {
+    if (fuelLots.length < 2 && fuelLots.every(f => Math.hypot(f.ox - lot.ox, f.oz - lot.oz) > 120) && Math.hypot(lot.ox - home.x, lot.oz - home.z) > 90) { fuelLots.push(lot); serviceLot('fuel', lot); }
+    else miniPark(lot);
+  }
+
   // remaining cells become parks, parking lots or courts
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) if (!cells[j * GW + i]) { slab(i * P, j * P); park(i * P, j * P, rnd); }
 
-  /* ---------- per-building geometry ---------- */
+
   function building(it, lot) {
     const r = rng(hash(it.id + it.title)), accent = it.sector.color, f = it.floors, style = it.style;
     const dims = { office: [15, 12], glass: [14, 12], tower: [12, 12], shop: [15, 10], house: [12, 10] }[style] || [14, 11];
     const [w, d] = dims, H = f * 3.2;
     const add = (mat, geo, x, y, z, ry = 0, rx = 0, rz = 0) => S.add(mat, geo, lot.M.clone().multiply(M4(x, y, z, ry, rx, rz)));
-    const gx = style === 'shop' ? 3.4 : style === 'house' ? 2.4 : 0, gw = 4.4, gh = style === 'house' || style === 'shop' ? 3 : 3.3;
+    const gx = style === 'shop' ? 3.4 : style === 'house' ? 2.4 : 0, gw = 5, gh = style === 'house' ? 2.8 : style === 'shop' ? 3 : 3.3;
+    const bx0 = gx - gw / 2, bx1 = gx + gw / 2;
+    // body = back block + two front blocks beside the bay + a block above it
+    const body = (mat, Hb) => {
+      add(mat, fbox(-w / 2, w / 2, GRASS, GRASS + Hb, -d, -BAY), 0, 0, 0);
+      add(mat, fbox(-w / 2, bx0, GRASS, GRASS + Hb, -BAY, 0), 0, 0, 0);
+      add(mat, fbox(bx1, w / 2, GRASS, GRASS + Hb, -BAY, 0), 0, 0, 0);
+      if (Hb - gh - .45 > .2) add(mat, fbox(bx0, bx1, GRASS + gh + .45, GRASS + Hb, -BAY, 0), 0, 0, 0);
+    };
 
     // lot surface + driveway
     if (style === 'house') { // lawn, fence
       for (const s of [-1, 1]) add(white, box(.12, .9, 13), s * 10.3, .65, -3.5);
-      add(white, box(5.4, .9, .12), 7.6, .65, 3.2);
+      add(white, box(4.6, .9, .12), 8.1, .65, 3.2);
       lotTrees(lot, r, 1 + (r() * 2 | 0));
     } else {
       add(concrete, box(20.6, .04, 19), 0, GRASS + .01, -3.4);
@@ -251,16 +349,13 @@ export function buildWorld(scene, sectors, opts = {}) {
     add(concrete, box(gw + .6, .05, 9.2), gx, GRASS + .02, 4.6);
 
     if (style === 'office' || style === 'glass' || style === 'tower') {
-      const fm = mFacade[style], g = box(w, H, d), uv = g.attributes.uv;
-      for (let fIdx = 0; fIdx < 6; fIdx++) {
-        const across = fIdx < 2 ? d : w, su = fIdx === 2 || fIdx === 3 ? .001 : Math.max(1, Math.round(across / 3.2)), sv = fIdx === 2 || fIdx === 3 ? .001 : f;
-        for (let v = fIdx * 4; v < fIdx * 4 + 4; v++) uv.setXY(v, uv.getX(v) * su, uv.getY(v) * sv);
-      }
-      add(fm, g, 0, H / 2 + GRASS, -d / 2);
+      body(mFacade[style], H);
       const top = style === 'glass' ? black : white;
       add(top, box(w + .5, .6, d + .5), 0, GRASS + H + .3, -d / 2);
       add(style === 'glass' ? darkGrey : roofGrey, box(w - .4, .06, d - .4), 0, GRASS + H + .62, -d / 2);
-      add(top, box(w + .3, .5, d + .3), 0, GRASS + .25, -d / 2);   // plinth
+      add(top, box(w + .3, .5, d - BAY + .15), 0, GRASS + .25, -d / 2 - BAY / 2 - .07);   // plinth
+      add(top, box(bx0 + w / 2 + .15, .5, BAY + .15), (bx0 - w / 2 - .15) / 2, GRASS + .25, -BAY / 2 + .07);
+      add(top, box(w / 2 - bx1 + .15, .5, BAY + .15), (bx1 + w / 2 + .15) / 2, GRASS + .25, -BAY / 2 + .07);
       const rt = GRASS + H + .6;
       if (style === 'tower') {
         add(helipad, new THREE.CylinderGeometry(3.6, 3.6, .08, 28), -1.5, rt + .06, -d / 2 - 1.2);
@@ -271,11 +366,12 @@ export function buildWorld(scene, sectors, opts = {}) {
         if (r() < .5) add(offWhite, box(4, 1.6, 2.4), w / 2 - 3, rt + .8, -d + 2);
       }
       // entrance canopy beside the garage
-      add(top, box(3.2, .25, 2), w / 2 - 2.4, GRASS + 3.1, 1);
-      add(glassMat, box(2.2, 2.6, .1), w / 2 - 2.4, GRASS + 1.3, .03);
+      const ex = bx1 + 1.6;
+      add(top, box(2.6, .25, 2), ex, GRASS + 3.1, 1);
+      add(glassMat, box(2, 2.6, .1), ex, GRASS + 1.3, .03);
     } else if (style === 'shop') {
       const Hs = f * 3.4;
-      add(offWhite, box(w, Hs, d), 0, GRASS + Hs / 2, -d / 2);
+      body(offWhite, Hs);
       add(col(accent), box(w + .3, .7, d + .3), 0, GRASS + Hs + .1, -d / 2);
       add(roofGrey, box(w - .2, .05, d - .2), 0, GRASS + Hs + .46, -d / 2);
       add(glassMat, box(6.4, 2.4, .12), -3.4, GRASS + 1.6, .02);
@@ -287,11 +383,11 @@ export function buildWorld(scene, sectors, opts = {}) {
       for (const s of [-1, 1]) add(col('#5c9d3c'), box(1.2, .5, .5), -3.4 + s * 2.2, GRASS + .25, .5);
     } else { // house
       const Hh = f * 3.1, wall = col(lighten(accent, .55));
-      add(wall, box(w, Hh, d), 0, GRASS + Hh / 2, -d / 2);
-      add(white, box(w + .2, .3, d + .2), 0, GRASS + .15, -d / 2);
+      body(wall, Hh);
+      add(white, box(w + .2, .3, d - BAY + .2), 0, GRASS + .15, -d / 2 - BAY / 2);
       const roof = cyl(1, 1, 1, 3); roof.rotateZ(Math.PI / 2); roof.rotateX(-Math.PI / 2);  // triangular prism along x, ridge up
       S.add(roofMat, roof, lot.M.clone().multiply(M4(0, GRASS + Hh + 1.1, -d / 2, 0, 0, 0, w + 1, 2.2, (d + 1.4) / 1.732)));
-      add(white, box(.9, 2.6, .9), w / 2 - 2.5, GRASS + Hh + 1.6, -d / 2 - 1.6);
+      add(white, box(.9, 2.6, .9), -w / 2 + 2.5, GRASS + Hh + 1.6, -d / 2 - 1.6);
       // porch
       add(white, box(4.8, .3, 2.4), -3.4, GRASS + .15, 1.2);
       add(slate, box(5.2, .2, 2.8), -3.4, GRASS + 3, 1.2);
@@ -302,23 +398,32 @@ export function buildWorld(scene, sectors, opts = {}) {
       for (const z of [-3, -7]) for (const s of [-1, 1]) { add(white, box(.12, 1.5, 1.6), s * (w / 2 + .03), GRASS + 1.9, z); add(glassMat, box(.14, 1.2, 1.3), s * (w / 2 + .04), GRASS + 1.9, z); }
     }
 
-    // garage opening (frame + dark interior + warm light)
+    // garage: frame on the facade + a real bay you can drive into
     add(darkGrey, box(gw + .7, .45, .5), gx, GRASS + gh + .22, .15);
     for (const s of [-1, 1]) add(darkGrey, box(.35, gh, .5), gx + s * (gw / 2 + .17), GRASS + gh / 2, .15);
-    add(interior, box(gw, gh, .05), gx, GRASS + gh / 2, .03);
-    add(warm, box(gw - .8, .1, .06), gx, GRASS + gh - .3, .06);
-    add(col('#2a2d33'), box(gw * .62, .9, .06), gx, GRASS + .9, .07);  // silhouette of a parked car inside
+    add(bayFloor, box(gw, .04, BAY), gx, GRASS + .02, -BAY / 2);
+    add(bayWall, box(gw, gh, .06), gx, GRASS + gh / 2, -BAY + .03);
+    for (const s of [-1, 1]) add(bayWall, box(.06, gh, BAY), gx + s * (gw / 2 - .03), GRASS + gh / 2, -BAY / 2);
+    add(bayWall, box(gw, .45, BAY), gx, GRASS + gh + .225, -BAY / 2);
+    add(warmLit, box(gw - 1.4, .06, .5), gx, GRASS + gh - .04, -BAY / 2);
+    add(col('#a87b4f'), box(2.6, 1.2, .05), gx - .7, GRASS + 1.9, -BAY + .08);
+    for (let k = 0; k < 4; k++) add(darkGrey, box(.12, .5 + (k % 2) * .2, .05), gx - 1.6 + k * .55, GRASS + 2.0, -BAY + .12);
+    add(col('#5b6168'), box(2.2, .9, .6), gx + 1, GRASS + .45, -BAY + .36);
+    for (let k = 0; k < 3; k++) add(col('#1b1d20'), cyl(.36, .36, .26, 12), gx - gw / 2 + .55, GRASS + .14 + k * .27, -BAY + .7);
+    // painted parking bay lines
+    for (const s of [-1, 1]) add(lineMat, box(.12, .02, BAY - .6), gx + s * 1.3, GRASS + .05, -BAY / 2);
 
     // dynamic objects: door, sign, screen
     const grp = new THREE.Group(); grp.matrixAutoUpdate = false; grp.matrix.copy(lot.M); root.add(grp);
     const door = new THREE.Mesh(box(gw, gh, .1), garageMat); door.position.set(gx, GRASS + gh / 2, .12); door.castShadow = true; grp.add(door);
 
     const st = T.signTex(it.sign || it.title, accent, style === 'glass' ? false : r() < .35);
-    const sMat = std('sign' + it.id, { map: st, roughness: .5 });
+    const sMat = std('sign' + it.id, { map: st, roughness: .5, emissive: '#ffffff', emissiveMap: st, emissiveIntensity: 0 });
+    signMats.push(sMat);
     const sw = Math.min(style === 'tower' ? 9 : w * .7, 9), sh = sw * 112 / 512;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), sMat);
     if (style === 'house') sign.position.set(-3.4, GRASS + 3.6, 2.62);
-    else if (style === 'shop') { sign.position.set(.5, GRASS + f * 3.4 + .1, .2); sign.scale.setScalar(.75); }
+    else if (style === 'shop') { sign.position.set(-.8, GRASS + f * 3.4 + .1, .2); sign.scale.setScalar(.75); }
     else sign.position.set(gx + (w > 13 ? -.5 : 0), GRASS + gh + 1.3, .05);
     if (style === 'house') { sign.rotation.x = -.15; sign.scale.setScalar(.55); }
     grp.add(sign);
@@ -338,21 +443,141 @@ export function buildWorld(scene, sectors, opts = {}) {
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.5 * T.SH / T.SW), opts.idleMat(it.sector));
     screen.position.set(SX, GRASS + SB + 2, SZ + .04); screen.rotation.y = SRY; grp.add(screen);
 
-    // collisions (world space)
-    const c1 = toWorld(lot, -w / 2 - .3, -d - .3), c2 = toWorld(lot, w / 2 + .3, .6);
-    obstacles.box(Math.min(c1.x, c2.x), Math.min(c1.z, c2.z), Math.max(c1.x, c2.x), Math.max(c1.z, c2.z));
+    // collisions (world space): the bay stays open, the door blocks it until it rolls up
+    obBox(lot, -w / 2 - .3, -d - .3, w / 2 + .3, -BAY);
+    obBox(lot, -w / 2 - .3, -BAY, bx0, .45);
+    obBox(lot, bx1, -BAY, w / 2 + .3, .45);
+    obBox(lot, gx - .1, -BAY, gx + 2.1, -BAY + .7);                 // workbench
+    { const p = toWorld(lot, gx - gw / 2 + .55, -BAY + .7); obstacles.circle(p.x, p.z, .4); }
+    const doorOb = obBox(lot, bx0, -.05, bx1, .3);
     for (const s of [-1, 1]) { const p = toWorld(lot, SX + s * 2.2, SZ); obstacles.circle(p.x, p.z, .45); }
-    if (style === 'house') { const p1 = toWorld(lot, -5.8, .2), p2 = toWorld(lot, -1, 2.6); obstacles.box(Math.min(p1.x, p2.x), Math.min(p1.z, p2.z), Math.max(p1.x, p2.x), Math.max(p1.z, p2.z)); }
+    if (style === 'house') obBox(lot, -5.8, .2, -1, 2.6);
 
-    const dp = toWorld(lot, gx, 12.2), fr = toWorld(lot, gx, 4);
+    const dp = toWorld(lot, gx, 12.2), fr = toWorld(lot, gx, 4), b0 = toWorld(lot, bx0 + .3, -BAY + .4), b1 = toWorld(lot, bx1 - .3, -.4);
+    const bayC = toWorld(lot, gx, -BAY / 2 + .2);
     // heading = direction of travel in the lane nearest the door (right-hand traffic)
-    return { it, door, gh, t: 0, screen, doorPoint: dp, front: fr, heading: lot.b > 0 ? Math.PI / 2 : -Math.PI / 2, lot, gx };
+    const rec = {
+      it, door, gh, t: 0, screen, doorPoint: dp, front: fr, heading: lot.b > 0 ? Math.PI / 2 : -Math.PI / 2, lot, gx,
+      bay: { x0: Math.min(b0.x, b1.x), x1: Math.max(b0.x, b1.x), z0: Math.min(b0.z, b1.z), z1: Math.max(b0.z, b1.z), cx: bayC.x, cz: bayC.z, h: lot.b > 0 ? 0 : Math.PI }
+    };
+    doorOb.door = rec;
+    return rec;
+  }
+
+  /* ---------- service lots: fuel station, drive-thru café, my garage ---------- */
+  function serviceLot(kind, lot, it) {
+    const add = (mat, geo, x, y, z, ry = 0, rx = 0, rz = 0) => S.add(mat, geo, lot.M.clone().multiply(M4(x, y, z, ry, rx, rz)));
+    const grp = new THREE.Group(); grp.matrixAutoUpdate = false; grp.matrix.copy(lot.M); root.add(grp);
+    const plate = (text, color, light, wdt, x, y, z, ry = 0) => {
+      const t = T.signTex(text, color, light), m = std('svs' + text + color, { map: t, roughness: .5, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0 });
+      signMats.push(m); const p = new THREE.Mesh(new THREE.PlaneGeometry(wdt, wdt * 112 / 512), m); p.position.set(x, y, z); p.rotation.y = ry; grp.add(p);
+    };
+    const icon = toWorld(lot, 0, -4), road = toWorld(lot, 0, 12.2), heading = lot.b > 0 ? Math.PI / 2 : -Math.PI / 2;
+    add(concrete, box(21, .05, 21.4), 0, GRASS + .02, -2);
+    if (kind === 'fuel') {
+      const red = col('#e8483b');
+      add(white, box(17, .5, 9.4), 0, GRASS + 5.2, -3);
+      add(red, box(17.2, .3, 9.6), 0, GRASS + 4.85, -3);
+      add(warmLit, box(15, .05, 7.6), 0, GRASS + 4.68, -3);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) add(solar, box(3.8, .08, 3.9), -5.9 + i * 3.95, GRASS + 5.75, -5.1 + j * 4.15, 0, -.12);
+      const segs = [];
+      for (const ix of [-3.3, 3.3]) {
+        add(concrete, box(1.3, .28, 5.8), ix, GRASS + .14, -3);
+        for (const pz of [-5.4, -.6]) add(white, cyl(.18, .18, 4.6, 8), ix, GRASS + 2.55, pz);
+        add(white, box(.85, 1.8, .55), ix, GRASS + 1.18, -3);
+        add(red, box(.87, .3, .57), ix, GRASS + 2.0, -3);
+        for (const s of [-1, 1]) add(std('pumpScr', { color: '#0b1220', emissive: '#4cc2ff', emissiveIntensity: .4 }), box(.04, .35, .3), ix + s * .44, GRASS + 1.55, -3);
+        for (const s of [-1, 1]) add(col('#1b1d20'), box(.06, .9, .06), ix + s * .46, GRASS + .9, -2.6);
+        const a = toWorld(lot, ix, -5.2), b = toWorld(lot, ix, -.8); segs.push([a.x, a.z, b.x, b.z]);
+        obBox(lot, ix - .7, -6, ix + .7, 0);
+      }
+      // kiosk
+      add(white, box(12, 3.6, 4), 0, GRASS + 1.8, -11);
+      add(red, box(12.2, .5, 4.2), 0, GRASS + 3.75, -11);
+      add(glassMat, box(7, 2.2, .1), -1.5, GRASS + 1.4, -8.97);
+      add(col('#3d6fb6'), box(1.2, 1, .7), 4.2, GRASS + .5, -8.6);
+      plate('FUEL & SNACKS', '#e8483b', false, 7, 0, GRASS + 3.2, -8.94);
+      obBox(lot, -6.2, -13.2, 6.2, -8.8);
+      // price pylon by the road
+      add(darkGrey, box(.3, 4, .3), -8.6, GRASS + 2, 5.5);
+      plate('⛽ FUEL', '#e8483b', false, 3.2, -8.6, GRASS + 4.4, 5.62);
+      add(darkGrey, box(3.3, .9, .1), -8.6, GRASS + 4.4, 5.55);
+      { const p = toWorld(lot, -8.6, 5.5); obstacles.circle(p.x, p.z, .4); }
+      services.push({ type: 'fuel', segs, icon, road, heading, label: 'Fuel station' });
+    } else if (kind === 'cafe') {
+      const cream = col('#f4e6cf'), brown = col('#6b4226'), dk = col('#3a2416');
+      add(cream, box(9, 3.8, 7), -5, GRASS + 1.9, -9);
+      add(brown, box(9.3, .5, 7.3), -5, GRASS + 4.0, -9);
+      add(glassMat, box(6, 2.2, .1), -5.6, GRASS + 1.5, -5.47);
+      add(std('awCafe', { map: T.awningTex('#6b4226') }), box(7, .12, 1.6), -5.4, GRASS + 3.05, -4.75, 0, .35);
+      plate('DRIVE-THRU CAFÉ', '#6b4226', false, 7, -5, GRASS + 4.0, -5.33);
+      // drive-thru window on the lane side
+      add(dk, box(.2, 1.5, 2), -.45, GRASS + 1.8, -9);
+      add(warmLit, box(.12, 1.1, 1.6), -.38, GRASS + 1.8, -9);
+      add(brown, box(1.2, .12, 2.6), .1, GRASS + 2.75, -9, 0, 0, -.3);
+      plate('DRIVE THRU →', '#6b4226', true, 2.6, -.32, GRASS + 3.25, -9, Math.PI / 2);
+      // giant coffee cup on the roof
+      add(col('#ffffff'), cyl(1.3, 1, 2.4, 16), -5, GRASS + 5.45, -9);
+      add(brown, cyl(1.32, 1.16, .7, 16), -5, GRASS + 5.3, -9);
+      add(dk, cyl(1.4, 1.4, .22, 16), -5, GRASS + 6.7, -9);
+      const handle = new THREE.TorusGeometry(.6, .16, 8, 16); add(col('#ffffff'), handle, -3.7, GRASS + 5.5, -9, Math.PI / 2);
+      // menu board on the lane
+      const mt = T.menuBoard(DRINKS), mm = std('menuB', { map: mt, emissive: '#ffffff', emissiveMap: mt, emissiveIntensity: .15 }); signMats.push(mm);
+      add(darkGrey, box(.15, 1.6, .15), 1.1, GRASS + .8, -3.6);
+      const mb = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.65), mm); mb.position.set(1.1, GRASS + 2.3, -3.6); mb.rotation.y = Math.PI / 2 - .25; grp.add(mb);
+      add(dk, box(.1, 1.8, 2.4), 1.05, GRASS + 2.3, -3.6, -.25);
+      { const p = toWorld(lot, 1.1, -3.6); obstacles.circle(p.x, p.z, .35); }
+      // lane markings
+      for (let z = 7; z > -12; z -= 2.5) add(lineMat, box(.2, .02, 1.2), 4.6, GRASS + .05, z);
+      // patio tables with umbrellas (people sit here)
+      for (const [tx, tz] of [[-7.5, -2.6], [-3.6, -2.6]]) {
+        add(white, cyl(.5, .5, .06, 12), tx, GRASS + .78, tz); add(darkGrey, cyl(.05, .05, .78, 6), tx, GRASS + .39, tz);
+        add(darkGrey, cyl(.04, .04, 2.4, 6), tx, GRASS + 1.2, tz); add(std('umb', { color: '#c0392b', flatShading: true }), new THREE.ConeGeometry(1.4, .6, 8), tx, GRASS + 2.5, tz);
+        for (const s of [-1, 1]) { add(col('#6b4226'), box(.45, .45, .45), tx + s * .85, GRASS + .22, tz); add(col('#6b4226'), box(.08, .5, .45), tx + s * 1.05, GRASS + .65, tz); const wpt = toWorld(lot, tx + s * .85, tz); benches.push({ x: wpt.x, z: wpt.z, ry: lot.ry + (s > 0 ? Math.PI / 2 : -Math.PI / 2), y: GRASS + .45, chair: true }); }
+        const p = toWorld(lot, tx, tz); obstacles.circle(p.x, p.z, 1.1);
+      }
+      obBox(lot, -9.7, -12.7, -.3, -5.3);
+      const win = toWorld(lot, 1.9, -9);
+      services.push({ type: 'cafe', x: win.x, z: win.z, icon, road, heading, label: 'Drive-thru café' });
+    } else if (kind === 'garage') {
+      const conc = col('#b9bbbe'), blue = col('#1d5fd1');
+      for (const lv of [3.4, 6.8]) {
+        add(conc, box(18, .35, 12.6), 0, GRASS + lv, -6.8);
+        add(conc, box(18, .9, .25), 0, GRASS + lv + .6, -.6); add(conc, box(.25, .9, 12.6), -9, GRASS + lv + .6, -6.8); add(conc, box(.25, .9, 12.6), 9, GRASS + lv + .6, -6.8);
+        add(blue, box(18.1, .18, .3), 0, GRASS + lv + .2, -.52);
+      }
+      for (const px of [-8.6, -3.2, 3.2, 8.6]) for (const pz of [-12.6, -6.8, -1]) {
+        add(conc, box(.5, 6.8, .5), px, GRASS + 3.4, pz);
+        if (!(pz === -1 && Math.abs(px) < 4)) { const p = toWorld(lot, px, pz); obstacles.circle(p.x, p.z, .4); }
+      }
+      add(conc, box(18, 3.4, .3), 0, GRASS + 1.7, -13);
+      obBox(lot, -9.2, -13.3, 9.2, -12.8);
+      add(warmLit, box(5, .05, 10), 0, GRASS + 3.2, -6.8);
+      // turntable where your car waits
+      add(col('#2d3139'), cyl(3, 3, .08, 28), 0, GRASS + .05, -6.5);
+      add(std('ring', { color: '#4cc2ff', emissive: '#4cc2ff', emissiveIntensity: .5 }), new THREE.TorusGeometry(3, .06, 6, 40), 0, GRASS + .1, -6.5, 0, Math.PI / 2);
+      // a few cars on the upper decks
+      const r = rng(5), types = Object.keys(CAR_TYPES);
+      for (let k = 0; k < 4; k++) {
+        const car = makeCar(PAINTS[(k * 3) % PAINTS.length], { type: types[(k + 1) % types.length] });
+        S.addObject(car, lot.M.clone().multiply(M4(-6 + k * 4, GRASS + (k % 2 ? 7 : 3.6), -7 + r(), (k % 2) * Math.PI)));
+      }
+      // signs
+      const pm = std('psign', { map: T.parkingSign(), emissive: '#ffffff', emissiveMap: T.parkingSign(), emissiveIntensity: 0 }); signMats.push(pm);
+      add(darkGrey, box(.3, 7, .3), 9.6, GRASS + 3.5, 1);
+      const ps = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), pm); ps.position.set(9.6, GRASS + 7.4, 1.17); grp.add(ps);
+      add(darkGrey, box(2.5, 2.5, .2), 9.6, GRASS + 7.4, 1.02);
+      { const p = toWorld(lot, 9.6, 1); obstacles.circle(p.x, p.z, .4); }
+      plate('MY GARAGE', '#1d5fd1', false, 7, 0, GRASS + 4.55, -.4);
+      const pt = toWorld(lot, 0, -6.2);
+      services.push({ type: 'garage', x: pt.x, z: pt.z, icon, road, heading, label: 'My Garage' });
+    }
   }
 
   function miniPark(lot) {
     const r = rng(hash(lot.ox + ',' + lot.oz));
     for (let k = 0; k < 4; k++) { const w = toWorld(lot, -8 + r() * 16, -11 + r() * 15); T_.push([w.x, w.z, .9 + r() * .6]); }
-    const b = toWorld(lot, 0, 4); S.add(col('#8a5a3c'), box(2.4, .5, .7), M4(b.x, GRASS + .45, b.z, lot.ry));
+    const b = toWorld(lot, 0, 4); S.add(col('#8a5a3c'), box(2.4, .5, .7), M4(b.x, GRASS + .45, b.z, lot.ry)); benches.push({ x: b.x, z: b.z, ry: lot.ry, y: GRASS + .7 });
   }
 
   function park(cx, cz, r) {
@@ -363,7 +588,7 @@ export function buildWorld(scene, sectors, opts = {}) {
         const x = cx + k * 3.6, z = cz + row * 9;
         S.add(lineMat, plane, M4(x - 1.8, GRASS + .05, z, 0, 0, 0, .15, 1, 6));
         if (r() < .7) {
-          const car = makeCar(randomCarColor(r), { taxi: r() < .2 });
+          const car = makeCar(randomCarColor(r), { type: randomCarType(r) });
           S.addObject(car, M4(x, GRASS, z, row > 0 ? 0 : Math.PI));
           obstacles.box(x - 1.1, z - 2.3, x + 1.1, z + 2.3);
         }
@@ -379,12 +604,13 @@ export function buildWorld(scene, sectors, opts = {}) {
       const pond = new THREE.CylinderGeometry(7, 7, .1, 20);
       S.add(std('water', { color: '#4fb3e8', roughness: .1, metalness: .2 }), pond, M4(cx + 5, GRASS + .03, cz + 4, 0, 0, 0, 1, 1, .7));
       for (let k = 0; k < 16; k++) { const x = cx - 18 + r() * 36, z = cz - 18 + r() * 36; if (Math.hypot(x - cx - 5, (z - cz - 4) / .7) > 8.5) T_.push([x, z, .8 + r() * .7]); }
-      for (let k = 0; k < 2; k++) S.add(col('#8a5a3c'), box(2.4, .5, .7), M4(cx - 8 + k * 6, GRASS + .45, cz - 10));
+      for (let k = 0; k < 2; k++) { S.add(col('#8a5a3c'), box(2.4, .5, .7), M4(cx - 8 + k * 6, GRASS + .45, cz - 10)); benches.push({ x: cx - 8 + k * 6, z: cz - 10, ry: Math.PI, y: GRASS + .7 }); }
     }
   }
 
   /* lamps (skipping the corners taken by district pylons) */
   const pyl = districts.map(d => [d.rect.i0 * P - 20.4, d.rect.j0 * P - 20.4]);
+  const lampSpots = [];
   const lampMat = std('lamp', { color: '#fff6d8', emissive: '#ffe9a8', emissiveIntensity: .5 });
   for (const [x, z, ry] of lamps) {
     if (pyl.some(([a, b]) => Math.hypot(a - x, b - z) < 3)) continue;
@@ -392,6 +618,7 @@ export function buildWorld(scene, sectors, opts = {}) {
     const m = M4(x, 0, z, ry);
     S.add(darkGrey, box(.1, .1, 1.6), m.clone().multiply(M4(0, CURB + 5.95, -.75)));
     S.add(lampMat, box(.4, .12, .7), m.clone().multiply(M4(0, CURB + 5.85, -1.4)));
+    lampSpots.push([x - Math.sin(ry) * 1.4, z - Math.cos(ry) * 1.4]);
     obstacles.circle(x, z, .3);
   }
   for (const [x, z] of trees) obstacles.circle(x, z, .7);
@@ -436,5 +663,7 @@ export function buildWorld(scene, sectors, opts = {}) {
     return i >= 0 && j >= 0 && i < GW && j < GH ? { i, j, sector: cells[j * GW + i] } : null;
   };
   const onSlab = (x, z) => { const b = blockAt(x, z); if (!b) return false; return Math.abs(x - b.i * P) < HALF && Math.abs(z - b.j * P) < HALF; };
-  return { root, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells };
+  const night = { facades: Object.values(mFacade), glass: glassMat, lamp: lampMat, warm: warmLit, signs: signMats, hl: std('hl', { color: '#fff7d6', emissive: '#fff1b8', emissiveIntensity: .6 }), tl: std('tl', { color: '#c81e1e', emissive: '#c81e1e', emissiveIntensity: .4 }) };
+  const blocks = []; for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) blocks.push({ x: i * P, z: j * P, sector: cells[j * GW + i] });
+  return { root, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night };
 }

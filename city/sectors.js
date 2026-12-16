@@ -222,6 +222,9 @@ export function buildSectors(D, X) {
     links: clean([S.email && ['Email ' + S.email, 'mailto:' + S.email], link('LinkedIn', S.linkedin), link('GitHub', S.github)])
   }];
   sectors.push({ id: 'hq', name: 'Downtown', color: PALETTE.hq, style: 'tower', items: hq });
+  // Service Center: not portfolio content, but what the car needs (fuel, coffee, a garage to swap cars).
+  sectors.push({ id: 'services', name: 'Service Center', color: '#0ea5e9', style: 'shop', service: true, items: [
+    { title: 'Fuel Station', service: 'fuel' }, { title: 'Drive-thru Café', service: 'cafe' }, { title: 'My Garage', service: 'garage' }] });
 
   let k = 0;
   for (const s of D.order) {
