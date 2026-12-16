@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Portfolio City</title><link rel="icon" href="logo.jpg">
+<meta name="description" content="Drive through a 3D city where every building is a project, repository, skill or achievement from this portfolio.">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="city/city.css">
+<script type="importmap">{"imports":{"three":"./city/vendor/three.module.min.js"}}</script>
+</head><body>
+<canvas id="gl" aria-label="3D portfolio city"></canvas>
+
+<div id="loading"><div class="spin"></div><p id="ld-status">Loading…</p></div>
+
+<div id="start" hidden><div class="card">
+  <p class="kick">Interactive portfolio</p>
+  <h1 id="st-name">Portfolio City</h1><p id="st-sub" class="mut"></p>
+  <p>Every building is part of the portfolio. Each district is a section, and building height shows its weight: GitHub towers grow with commit count, project towers with their tech stack.
+  Pull up to a garage door to open it and switch on the big screen.</p>
+  <div id="st-legend" class="legend"></div>
+  <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows drive</span><span><kbd>Shift</kbd> boost</span><span><kbd>Space</kbd> handbrake</span><span><kbd>E</kbd> open link</span><span><kbd>C</kbd> camera</span><span><kbd>M</kbd> map</span></div>
+  <div class="row"><button id="go" class="btn">Start driving</button><a class="btn ghost" href="index.html">Classic portfolio</a></div>
+</div></div>
+
+<div id="hud" hidden>
+  <div id="topbar"><a href="index.html" class="chip">← Portfolio</a><span id="where" class="chip dist">Downtown</span><span id="mode" class="chip">Driver view</span>
+    <span class="sp"></span><button class="chip" id="b-view" title="Camera (C)">🎥</button><button class="chip" id="b-map" title="Map (M)">🗺</button><button class="chip" id="b-help" title="Help (H)">?</button></div>
+  <canvas id="mini" width="220" height="220"></canvas>
+  <div id="speed"><b id="spd">0</b><span>km/h</span></div>
+  <aside id="info" hidden></aside>
+  <div id="toast"></div>
+</div>
+
+<div id="touch" hidden>
+  <div class="l"><button data-k="ArrowLeft" aria-label="Steer left">◀</button><button data-k="ArrowRight" aria-label="Steer right">▶</button></div>
+  <div class="r"><button id="t-e" class="e" aria-label="Open link">E</button><button data-k="ArrowDown" aria-label="Brake / reverse">▼</button><button data-k="ArrowUp" class="gas" aria-label="Accelerate">▲</button></div>
+</div>
+
+<div id="bigmap" hidden><div class="card">
+  <div class="hd"><h2>City map</h2><span class="mut">Click a district to drive there, or click anywhere on the map.</span><button id="bm-x" class="chip">✕</button></div>
+  <div class="bd"><canvas id="bm-cv"></canvas><div id="bm-list"></div></div>
+</div></div>
+
+<div id="help" hidden><div class="card">
+  <h2>How to play</h2>
+  <ul><li><kbd>W</kbd>/<kbd>↑</kbd> accelerate, <kbd>S</kbd>/<kbd>↓</kbd> brake &amp; reverse, <kbd>A</kbd>/<kbd>D</kbd> steer</li>
+  <li><kbd>Shift</kbd> boost, <kbd>Space</kbd> handbrake</li>
+  <li>Drive up to a garage door: it opens and the big screen shows the details</li>
+  <li><kbd>E</kbd> opens the building's main link</li>
+  <li><kbd>C</kbd> switches driver / chase / overview camera; drag the mouse to look around</li>
+  <li><kbd>M</kbd> opens the city map, <kbd>R</kbd> returns to Downtown</li></ul>
+  <p class="mut">Click anywhere to close.</p>
+</div></div>
+
+<script src="data.js"></script>
+<script type="module" src="city/main.js"></script>
+</body></html>
