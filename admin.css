@@ -43,3 +43,6 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(99,102,241,.45);b
 
 .row{flex-wrap:wrap}.row .t{min-width:140px}
 .cp{width:38px;min-height:34px;height:34px;padding:2px;flex:none;cursor:pointer;border-radius:8px}.cp.off{opacity:.35}
+
+.cs{width:auto;min-height:34px;height:34px;padding:4px 8px;flex:none;font-size:12px;border-radius:8px}
+#nav .navlink{display:block;padding:10px 14px;margin:4px 0;border-radius:10px;font-weight:600;font-size:14px;color:inherit;text-decoration:none;border:1px dashed var(--line)}
