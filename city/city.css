@@ -197,3 +197,62 @@ kbd{display:inline-block;min-width:22px;padding:2px 6px;border-radius:6px;backgr
   #view{top:96px;font-size:12px;padding:5px 6px 5px 12px}#view span{display:none}
   #b-snd{display:none}
 }
+
+/* phones: landscape only (iPhone 11-17 are 812-956 x 375-440 in landscape) */
+#rotate{display:none}
+@media (pointer:coarse) and (orientation:portrait){
+  #rotate{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:10px;padding:24px;text-align:center;background:linear-gradient(#bfe1f6,#e7f3fb);font-size:18px}
+  #rotate .ph{font-size:64px;animation:turn 2.2s ease-in-out infinite}
+  #touch,#hud{visibility:hidden}
+}
+@keyframes turn{0%,25%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:500px){
+  :root{--sl:max(10px,env(safe-area-inset-left));--sr:max(10px,env(safe-area-inset-right));--sb:max(8px,env(safe-area-inset-bottom))}
+  #topbar{top:8px;left:var(--sl);right:var(--sr);gap:5px}
+  #topbar .chip,.chip{padding:5px 9px;font-size:12px;white-space:nowrap}
+  #topbar .lbl,#mode{display:none}
+  #where{max-width:140px;overflow:hidden;text-overflow:ellipsis;display:block}
+  #cash,#buff{position:static}
+  #b-foot,#b-snd{display:inline-flex}
+  #mini{width:92px;height:92px;top:44px;bottom:auto;right:var(--sr);border-width:3px}
+  #speed{top:44px;bottom:auto;right:calc(var(--sr) + 100px);padding:5px 10px;border-radius:12px}
+  #speed b{font-size:18px}#speed span{font-size:9px}.gauge{width:46px;height:5px;margin-top:3px}#fuel-t,#hp-t{font-size:9px}
+  /* building card: small, top-left, clear of the steering buttons */
+  #info{top:44px;bottom:auto;left:var(--sl);width:210px;max-height:calc(100vh - 44px - 92px);padding:10px 12px;border-radius:14px;border-top-width:4px}
+  #info h2{font-size:15px;margin-top:6px}#info .sub{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#info .pill{font-size:9px;padding:3px 8px}
+  #info img{display:none}
+  #info .stats{grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:5px;margin-top:8px}#info .stats div{padding:6px;border-radius:9px}#info .stats b{font-size:13px}#info .stats span{font-size:9px}
+  /* details are on the building's big screen; the card keeps title and links */
+  #info .stats,#info .body,#info .tags{display:none}
+  #info .tags{margin-top:6px;gap:4px}#info .tags span{font-size:10px;padding:1px 7px}
+  #info .links{margin-top:8px;gap:5px}#info .links a{padding:6px 9px;font-size:11px}
+  #info .tip{display:none}
+  /* banners: small, centred under the top bar */
+  #toast,#chase,#view{top:44px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 2*var(--sl) - 480px);min-width:200px;white-space:normal;text-align:center;font-size:12px;padding:6px 12px;border-radius:12px}
+  #toast{transform:translate(-50%,-10px)}#toast.on{transform:translateX(-50%)}
+  #chase:not([hidden])~#toast{top:80px}
+  #view span{display:none}
+  #radio{top:44px;bottom:auto;left:auto;right:calc(var(--sr) + 190px);padding:5px 9px;max-width:160px}#radio b{font-size:10px}#radio span{display:none}
+  #svc,#taxi,#love-hud{bottom:calc(var(--sb) + 8px);font-size:11px;padding:6px 12px;max-width:calc(100vw - 2*var(--sl) - 520px);white-space:normal;text-align:center}
+  #parked{top:44px;bottom:auto;padding:6px 12px;font-size:12px}#parked span{display:none}
+  #love-hud span{display:none}
+  /* controls: steering bottom-left, pedals bottom-right, inside the notch and home bar */
+  #touch{padding:0 var(--sr) var(--sb) var(--sl)}
+  #touch>div{gap:8px;align-items:flex-end}
+  #touch button{width:58px;height:58px;font-size:20px;background:rgba(255,255,255,.7)}
+  #touch .l button{width:66px;height:66px}
+  #touch .gas{width:72px;height:72px}
+  #touch .e{width:44px;height:44px;font-size:14px;align-self:flex-end}
+  #touch #t-h{font-size:16px}
+  /* menus fit the short screen */
+  .modal .card,#help .card,#start .card{max-height:calc(100vh - 16px);padding:14px 16px;gap:8px}
+  .modal,#help,#start,#bigmap{padding:8px var(--sr) 8px var(--sl)}
+  #start h1{font-size:22px}#start p{font-size:13px;line-height:1.4}.keys{font-size:11px}
+  #help .card{max-width:640px;overflow:auto}#help ul{font-size:12px;gap:4px}
+  .modal.side{place-items:center end}.modal.side .card{width:400px;max-height:calc(100vh - 16px)}
+  #cars-hd{font-size:17px}
+  #cars-list{grid-template-columns:1fr 1fr 1fr;gap:6px}#cars-list b{font-size:12px}.bars{grid-template-columns:34px 1fr;font-size:9px;gap:2px 5px}#cars-list button{padding:7px 9px}#cars-list small{display:none}
+  #cafe-list{grid-template-columns:repeat(4,1fr);gap:6px}#cafe-list button{padding:9px}#cafe-list .em{font-size:22px}#cafe-list small{font-size:10px}
+  #bigmap .card{height:100%;padding:10px;gap:6px}#bigmap .hd .mut{display:none}#bm-list{width:190px}#bm-list button{padding:6px 9px;font-size:12px}
+  #lock .card,#love .card{max-height:calc(100vh - 16px);overflow:auto}
+}

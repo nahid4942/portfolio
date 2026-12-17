@@ -138,7 +138,9 @@ async function boot() {
   $('#go').focus();
   requestAnimationFrame(loop);
 }
-$('#go').onclick = () => { $('#start').hidden = true; $('#hud').hidden = false; running = true; audio.init(); if (radioSt >= 0) { audio.radio.set(radioSt); } updateRadio(); if (matchMedia('(pointer:coarse)').matches) $('#touch').hidden = false; updateHud(0); };
+// Android can lock landscape after fullscreen; iOS Safari can't, so the #rotate overlay asks instead.
+function lockLandscape() { const d = document.documentElement; Promise.resolve(d.requestFullscreen?.()).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
+$('#go').onclick = () => { $('#start').hidden = true; $('#hud').hidden = false; running = true; audio.init(); if (radioSt >= 0) { audio.radio.set(radioSt); } updateRadio(); if (matchMedia('(pointer:coarse)').matches) { $('#touch').hidden = false; lockLandscape(); } updateHud(0); };
 
 /* ---------- player car ---------- */
 function buildPlayer() {
