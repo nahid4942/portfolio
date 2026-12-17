@@ -50,3 +50,6 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(99,102,241,.45);b
 .sec-ph{display:grid;gap:6px;border:1px solid #e5e7eb;border-radius:12px;padding:10px}
 .sec-ph img,.sec-empty{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#fde2ea;display:grid;place-items:center;font-size:30px}
 .sec-ph input[type=file]{font-size:12px}
+
+/* notch side insets on phones held sideways */
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
