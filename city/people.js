@@ -12,7 +12,25 @@ const SKIN = ['#f1c7a6', '#e0ac85', '#c68863', '#a26a45', '#7a4b2c', '#5a3620'];
 const HAIR = ['#2a1b12', '#111111', '#6b4423', '#d9b26a', '#9ca3af', '#8b3a1a'];
 const DOGS = ['#c08a4f', '#f2e6d0', '#2a2a2a', '#8a6a4a', '#d6d3cd'];
 export const CURSES = ['Watch it!', 'Are you blind?!', 'Learn to drive!', 'What the hell?!', '#@$%&!', 'Damn it!', 'Slow down, maniac!', "I'm calling the cops!", 'You almost killed me!', 'Idiot driver!', 'Hey! Sidewalk!', 'Unbelievable…'];
+const HONKED = ['Okay, okay!', 'No need to honk!', 'Jeez!', 'I heard you!', 'What?!', 'Easy there!', '🙉'];
 const HELLOS = ['Hi!', 'Nice day!', 'Hello 👋', 'Love this city', 'Hey there!', 'Morning!'];
+
+/* What two co-workers say about their building's portfolio entry. */
+const cut = (t, n = 64) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s\S*$/, '') + '…' : t; };
+export function talkAbout(it, r = Math.random) {
+  const pk = a => a[Math.floor(r() * a.length)], title = cut(it.title, 34), sec = it.sector.name, st = it.stats || [], tags = it.tags || [];
+  const L = [];
+  L.push(pk([`So this building is ${title}.`, `Did you read the screen? ${title}!`, `Welcome to ${title}, our ${sec} building.`, `Big day here at ${title}.`]));
+  if (it.sub) L.push(pk([`Yep: ${cut(it.sub, 44)}.`, `It says "${cut(it.sub, 40)}".`, `${cut(it.sub, 46)}, right?`]));
+  else L.push(pk([`One of the best in ${sec}.`, `Best spot in ${sec}.`]));
+  if (st[0]) { const [v, l] = st[0]; L.push(pk([`${v} ${l}. Not bad at all.`, `Look: ${v} ${l}!`, `The number on the screen: ${v} ${l}.`])); }
+  if (st[1]) { const [v, l] = st[1]; L.push(pk([`And ${v} ${l} too.`, `Plus ${v} ${l}.`])); }
+  if (tags.length) L.push(pk([`Built with ${tags.slice(0, 2).join(' and ')}.`, `All ${tags.slice(0, 3).join(', ')}.`, `I'm learning ${tags[0]} because of this.`]));
+  if (it.body) { const first = String(it.body).split(/(?<=[.!?])\s/)[0]; L.push(`"${cut(first, 60)}"`); }
+  L.push(pk(['Proud to work here.', 'The boss built all of this.', 'Coffee after this?', 'Back to work, I guess.', 'Best team in the city.', 'Tourists keep taking photos of it.']));
+  L.push(pk(['Ha, totally.', 'Agreed!', 'Same.', 'You said it.', 'Let\'s go, the café is open.']));
+  return L;
+}
 
 /* A single person as a normal mesh group: the player on foot, taxi passengers. */
 export function makePerson(o = {}) {
@@ -50,7 +68,7 @@ export function createPeople(scene, world, hooks = {}) {
   };
   const looks = () => ({ shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), long: r() < .4 });
   const person = o => {
-    const p = { ...looks(), h: 0, y: CURB, phase: r() * 6, ox: 0, oz: 0, jump: 0, scared: 0, t: r() * 10, dead: 0, cup: false, said: 0, ...o };
+    const p = { ...looks(), h: 0, y: CURB, phase: r() * 6, ox: 0, oz: 0, jump: 0, scared: 0, t: r() * 10, dead: 0, cup: false, said: 0, speaking: 0, ...o };
     people.push(p); return p;
   };
 
@@ -72,13 +90,30 @@ export function createPeople(scene, world, hooks = {}) {
     }
     if (r() < .5) { const at = loop(b, r() * PER); person({ kind: 'phone', x: at.x, z: at.z, h: r() * 6 }); }
   }
+  // office workers in front of their building, talking about what it stands for
+  const workers = [];
+  {
+    const blds = world.buildings.filter(x => !x.it.sector.service);
+    const step = Math.max(1, blds.length / 22);
+    for (let k = 0; k < blds.length; k += step) {
+      const bd = blds[Math.floor(k)], blk = world.blockAt(bd.doorPoint.x, bd.doorPoint.z);
+      if (!blk) continue;
+      const bb = blocks.find(q => q.x === blk.i * 58 && q.z === blk.j * 58); if (!bb) continue;
+      let best = 0, bdist = 1e9; for (let s2 = 0; s2 < PER; s2 += .5) { const at = loop(bb, s2), d = Math.hypot(at.x - bd.doorPoint.x, at.z - bd.doorPoint.z); if (d < bdist) { bdist = d; best = s2; } }
+      const at = loop(bb, best + (r() < .5 ? 5 : -5)), h1 = Math.atan2(-at.dx, -at.dz);
+      const look = { shirt: bd.it.sector.color, pants: pick(['#1f2329', '#2b2f36', '#1e3a5f']) };
+      const a1 = person({ kind: 'worker', x: at.x - at.dx * .55, z: at.z - at.dz * .55, h: h1, ...look, uniform: look.shirt });
+      const a2 = person({ kind: 'worker', x: at.x + at.dx * .55, z: at.z + at.dz * .55, h: h1 + Math.PI, ...looks(), shirt: bd.it.sector.color, pants: look.pants, uniform: look.shirt });
+      workers.push({ a: a1, b: a2, lines: talkAbout(bd.it, r), i: 0, t: r() * 3, pause: 0, bld: bd });
+    }
+  }
   // benches (café chairs are run by the café below)
   const sitAt = (bn, off, o = {}) => {
     const fx = -Math.sin(bn.ry), fz = -Math.cos(bn.ry);
     return { x: bn.x + Math.cos(bn.ry) * off - fx * .05, z: bn.z - Math.sin(bn.ry) * off - fz * .05, h: bn.ry + (bn.chair ? 0 : Math.PI), seat: bn.y, ...o };
   };
   for (const bn of world.benches) {
-    if (bn.chair || r() > .75) continue;
+    if (bn.chair || bn.mountain || r() > .75) continue;
     const n = 1 + (r() < .45 ? 1 : 0);
     for (let k = 0; k < n; k++) person({ kind: 'sit', ...sitAt(bn, n === 1 ? (r() - .5) * .8 : (k ? .55 : -.55)) });
   }
@@ -122,6 +157,10 @@ export function createPeople(scene, world, hooks = {}) {
     const cv = T.canvas(384, 96), t = T.tex(cv), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
     s.scale.set(2.8, .7, 1); s.visible = false; s.renderOrder = 12; scene.add(s); return { cv, t, s, p: null, life: 0 };
   });
+  const talk = Array.from({ length: 3 }, () => {
+    const cv = T.canvas(512, 200), t = T.tex(cv), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+    s.scale.set(3.4, 1.33, 1); s.visible = false; s.renderOrder = 12; scene.add(s); return { cv, t, s, p: null, w: null, life: 0 };
+  });
   function say(p, text, color) {
     const b = bubbles.find(x => x.p === p) || bubbles.reduce((a, x) => x.life < a.life ? x : a);
     T.bubble(b.cv, text, color); b.t.needsUpdate = true; b.p = p; b.life = 2.6; b.s.visible = true; p.said = 6;
@@ -145,7 +184,7 @@ export function createPeople(scene, world, hooks = {}) {
     hooks.onHit && hooks.onHit(p, speed);
   }
   function respawn(p, i) {
-    Object.assign(p, looks(), { dead: 0, ox: 0, oz: 0 });
+    Object.assign(p, looks(), { dead: 0, ox: 0, oz: 0 }); if (p.uniform) p.shirt = p.uniform;
     if (p.b) p.s = r() * PER;
     if (p.kind === 'cafe') { p.st = 'away'; p.wait = 6; }
     paint(p, i); colorsDirty();
@@ -183,6 +222,10 @@ export function createPeople(scene, world, hooks = {}) {
           if (p.kind === 'jog') { armL -= .7; armR -= .7; bob = Math.abs(Math.sin(p.phase)) * .08; } else bob = Math.abs(Math.sin(p.phase)) * .03;
         } else if (p.kind !== 'jog') { armR = 1.3; headRx = .35; }   // stopped to check the phone
         if (p.kind === 'dog') armL = .5;
+      } else if (p.kind === 'worker') {
+        if (p.speaking > 0) { p.speaking -= dt; armR = .5 + Math.sin(p.t * 6) * .4; armL = .2 + Math.sin(p.t * 4.3) * .15; }
+        else { armL = armR = .08; }
+        headRx = Math.sin(p.t * 1.7 + p.phase) * .06;
       } else if (p.kind === 'chat') {
         const talk = Math.sin(p.t * .7 + p.phase) > .2;
         if (talk) { armR = .4 + Math.sin(p.t * 5 + p.phase) * .35; armL = .15; }
@@ -246,6 +289,25 @@ export function createPeople(scene, world, hooks = {}) {
       put(M.dogBody, i, 0, .42 * s, 0, 0, 0, s); put(M.dogHead, i, 0, .6 * s, -.38 * s, -.2, 0, s);
       [[-.1, -.22, run], [.1, -.22, -run], [-.1, .22, -run], [.1, .22, run]].forEach(([x, z, a], k) => put(M.dogLegs, i * 4 + k, x * s, .28 * s, z * s, a, 0, s));
     });
+    // workers' conversations: only the pairs closest to the player talk
+    const fp = walker && walker.active ? walker : car;
+    const near = workers.filter(w => !w.a.dead && !w.b.dead && Math.hypot(w.a.x - fp.x, w.a.z - fp.z) < 30).sort((x, y) => Math.hypot(x.a.x - fp.x, x.a.z - fp.z) - Math.hypot(y.a.x - fp.x, y.a.z - fp.z)).slice(0, talk.length);
+    for (const w of workers) if (!near.includes(w)) { w.t = Math.min(w.t, 1); }
+    near.forEach(w => {
+      w.t -= dt;
+      if (w.t > 0) return;
+      if (w.pause > 0) { w.pause = 0; w.t = 1.2; return; }
+      const line = w.lines[w.i % w.lines.length], who = w.i % 2 ? w.b : w.a;
+      const bub = talk.find(x => x.w === w) || talk.find(x => !x.w || !near.includes(x.w)) || talk[0];
+      T.chatBubble(bub.cv, line, w.bld.it.sector.color); bub.t.needsUpdate = true; bub.w = w; bub.p = who; bub.life = 3.6; bub.s.visible = true;
+      who.speaking = 3.2; w.i++; w.t = 3.8;
+      if (w.i % w.lines.length === 0) { w.pause = 1; w.t = 9; w.lines = talkAbout(w.bld.it, r); }
+    });
+    for (const b of talk) {
+      if (b.life <= 0) continue;
+      b.life -= dt; if (b.life <= 0 || !b.p || b.p.dead > 0) { b.s.visible = false; b.life = 0; b.w = null; continue; }
+      b.s.position.set(b.p.x + b.p.ox, 2.75, b.p.z + b.p.oz); b.s.material.opacity = Math.min(1, b.life * 2);
+    }
     for (const b of bubbles) {
       if (b.life <= 0) continue;
       b.life -= dt; if (b.life <= 0 || !b.p || b.p.dead > 0) { b.s.visible = false; b.life = 0; continue; }
@@ -258,5 +320,6 @@ export function createPeople(scene, world, hooks = {}) {
 
   /* Player sitting at the café: a free chair near (x, z). */
   const chairNear = (x, z) => chairs.find(ch => !ch.taken && Math.hypot(ch.x - x, ch.z - z) < 1.8);
-  return { update, count: N, list: people, say, chairs, chairNear, sitPose: ch => sitAt(ch, 0), randomLook: looks };
+  return { update, count: N, list: people, say, chairs, chairNear, sitPose: ch => sitAt(ch, 0), randomLook: looks, workers,
+    honk(x, z, h) { const fx = -Math.sin(h), fz = -Math.cos(h); let n = 0; for (const p of people) { if (p.dead > 0 || p.kind === 'cafe' && p.st === 'away') continue; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < 16 && dx * fx + dz * fz > -3) { p.jump = .45; if (p.said <= 0 && n < 2 && r() < .6) { say(p, pick(HONKED), '#b45309'); n++; } } } } };
 }

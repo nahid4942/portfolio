@@ -233,6 +233,14 @@ export const heartPath = (g, x, y, s) => {   // heart centred on x,y with width 
   g.bezierCurveTo(x - s * 1.3, y + s * .1, x - s * .9, y - s * 1.0, x, y - s * .35);
   g.bezierCurveTo(x + s * .9, y - s * 1.0, x + s * 1.3, y + s * .1, x, y + s * .9); g.closePath();
 };
+let _heartSprite = null;
+export function heartSprite() {   // a lone heart on a transparent background
+  if (_heartSprite) return _heartSprite;
+  const c = canvas(128, 128), g = c.getContext('2d');
+  g.fillStyle = '#ff3d7f'; heartPath(g, 64, 66, 50); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(44, 44, 12, 8, -.6, 0, 7); g.fill();
+  return (_heartSprite = tex(c));
+}
 export function heartTex() {
   const c = canvas(128, 128), g = c.getContext('2d');
   g.fillStyle = '#2a1420'; rr(g, 4, 4, 120, 120, 22); g.fill();
@@ -246,6 +254,20 @@ export function bubble(c, text, color = '#111827') {
   g.fillStyle = '#ffffff'; rr(g, (c.width - w) / 2, 4, w, 66, 22); g.fill();
   g.beginPath(); g.moveTo(c.width / 2 - 12, 68); g.lineTo(c.width / 2, 92); g.lineTo(c.width / 2 + 12, 68); g.fill();
   g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, text, 800, w - 30, 34); g.fillText(text, c.width / 2, 38);
+}
+/* a speech bubble that wraps up to three lines (co-workers chatting) */
+export function chatBubble(c, text, color = '#111827') {
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  g.font = `700 30px ${FONT}`;
+  const words = String(text).split(' '), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > c.width - 60 && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  const L = lines.slice(0, 3), lh = 36, h = L.length * lh + 26, w = Math.min(c.width - 8, Math.max(...L.map(l => g.measureText(l).width)) + 44), y0 = c.height - 26 - h;
+  g.fillStyle = '#ffffff'; rr(g, (c.width - w) / 2, y0, w, h, 22); g.fill();
+  g.fillStyle = color; g.fillRect((c.width - w) / 2 + 14, y0 + 8, 6, h - 16);
+  g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(c.width / 2 - 12, y0 + h - 1); g.lineTo(c.width / 2, c.height - 4); g.lineTo(c.width / 2 + 12, y0 + h - 1); g.fill();
+  g.fillStyle = '#111827'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  L.forEach((l, i) => g.fillText(l, c.width / 2 + 6, y0 + 13 + lh / 2 + i * lh));
 }
 export function trainTex(color) {
   const c = canvas(512, 128), g = c.getContext('2d');

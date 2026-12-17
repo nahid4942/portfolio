@@ -193,7 +193,7 @@ export function makeCockpit() {
 }
 
 /* ---------- trees (instanced) ---------- */
-function treeGeoms() {
+export function treeGeoms() {
   const trunk = cyl(.18, .26, 1.6, 6); trunk.translate(0, .8, 0);
   const parts = [[0, 2.6, 0, 1.6], [.7, 2.2, .3, 1.15], [-.6, 2.3, -.4, 1.1], [.1, 3.3, -.1, 1.05]].map(([x, y, z, r]) => { const g = new THREE.IcosahedronGeometry(r, 0); g.translate(x, y, z); return g; });
   return { trunk, leaves: mergeGeometries(parts) };
@@ -237,6 +237,7 @@ export function buildWorld(scene, sectors, opts = {}) {
   const helipad = std('helipad', { map: T.helipadTex(), roughness: .8 }), solar = std('solar', { map: T.solarTex(), roughness: .3, metalness: .4 });
   const sx0 = -P / 2 - ROAD / 2, sz0 = -P / 2 - ROAD / 2, sx1 = GW * P - P / 2 + ROAD / 2, sz1 = GH * P - P / 2 + ROAD / 2;
 
+  const NP = opts.nature ? opts.nature({ x0: sx0, z0: sz0, x1: sx1, z1: sz1 }) : null;
   /* ground + roads */
   // Countryside ground as a frame around the city (never underneath it, to avoid z-fighting with the asphalt).
   const G = 3000, gm = col('#86c64f', { roughness: 1 });
@@ -645,6 +646,7 @@ export function buildWorld(scene, sectors, opts = {}) {
     const x = sx0 - 160 + fr() * (sx1 - sx0 + 320), z = sz0 - 160 + fr() * (sz1 - sz0 + 320);
     if (x > sx0 - 14 && x < sx1 + 14 && z > sz0 - 14 && z < sz1 + 14) continue;
     if (z < sz0 - 20 && z > sz0 - 60) continue;          // keep the turbine strip open
+    if (NP && NP.keepOut(x, z)) continue;                // countryside roads, lakes, the viewpoint
     trees.push([x, z, 1 + fr() * .9]);
   }
   const turbines = [];
@@ -665,7 +667,7 @@ export function buildWorld(scene, sectors, opts = {}) {
   const leafI = new THREE.InstancedMesh(TG.leaves, std('leaf', { color: '#ffffff', flatShading: true, roughness: .9 }), trees.length);
   const lc = new THREE.Color(), tr = rng(11);
   trees.forEach(([x, z, s], k) => {
-    const onBlock = x > sx0 && x < sx1 && z > sz0 && z < sz1, y = onBlock ? GRASS : 0;
+    const onBlock = x > sx0 && x < sx1 && z > sz0 && z < sz1, y = onBlock ? GRASS : NP ? Math.max(0, NP.groundY(x, z)) : 0;
     const m = M4(x, y, z, tr() * 6, 0, 0, s, s * (.9 + tr() * .3), s);
     trunkI.setMatrixAt(k, m); leafI.setMatrixAt(k, m);
     leafI.setColorAt(k, lc.setHSL(.24 + tr() * .07, .55 + tr() * .15, .42 + tr() * .12));
@@ -681,5 +683,5 @@ export function buildWorld(scene, sectors, opts = {}) {
   const onSlab = (x, z) => { const b = blockAt(x, z); if (!b) return false; return Math.abs(x - b.i * P) < HALF && Math.abs(z - b.j * P) < HALF; };
   const night = { facades: Object.values(mFacade), glass: glassMat, lamp: lampMat, warm: warmLit, signs: signMats, hl: std('hl', { color: '#fff7d6', emissive: '#fff1b8', emissiveIntensity: .6 }), tl: std('tl', { color: '#c81e1e', emissive: '#c81e1e', emissiveIntensity: .4 }) };
   const blocks = []; for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) blocks.push({ x: i * P, z: j * P, sector: cells[j * GW + i] });
-  return { root, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night, spaces, HALF, ROAD };
+  return { root, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night, spaces, HALF, ROAD, nature: NP };
 }

@@ -110,7 +110,7 @@ export function createTrain(scene, world) {
   const stopped = () => dwell > 1.5;
   const stationAt = (x, z) => stations.find(st => x > st.plat.x0 && x < st.plat.x1 && z > st.plat.z0 - .2 && z < st.plat.z1 + .2);
   return {
-    update, stations, length: LEN, at, get speed() { return v; }, get riding() { return riding; },
+    update, stations, length: LEN, at, sOf, get s() { return s; }, get speed() { return v; }, get riding() { return riding; },
     current: () => (dwell > 0 ? stations[nextSt] : null),
     /* walking: platforms are 0.9 m high, the rest of the station area is ground */
     footY: (x, z) => stationAt(x, z) ? .9 : null,

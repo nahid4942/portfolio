@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { box, cyl, col, std } from './world.js';
 import * as T from './textures.js';
+import { makeCat } from './animals.js';
 
 const RW = 14, RD = 11, RH = 4.6, DEPTH = -80;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,7 +23,8 @@ export function createSecret(scene, world, blob, ui) {
   const O = new THREE.Vector3(hq.lot.ox, DEPTH, hq.lot.oz);   // room origin (centre of the floor), far below HQ
   const root = new THREE.Group(); root.position.copy(O); root.visible = false; scene.add(root);
   let data = null, inside = false, built = false, t = 0;
-  const lights = [], anim = { candles: [], hearts: null, fairy: null, big: null, balloons: [] };
+  const lights = [], anim = { candles: [], hearts: null, fairy: null, big: null, balloons: [], cat: null, catHearts: [] };
+  const CAT = { x: -3.6, z: 2.7 }; let petT = 0, blinkT = 3;
 
   /* ---------- lock screen ---------- */
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; };
@@ -116,6 +118,13 @@ export function createSecret(scene, world, blob, ui) {
     anim.fairy = new THREE.InstancedMesh(new THREE.SphereGeometry(.045, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), fl.length);
     fl.forEach(([x, z], k) => { anim.fairy.setMatrixAt(k, mm.makeTranslation(x, RH - .35 - Math.abs(Math.sin(x * 1.7 + z * 1.3)) * .25, z)); anim.fairy.setColorAt(k, cc.set('#ffd9a0')); });
     root.add(anim.fairy);
+    // the ginger cat, curled up on a cushion
+    add(cyl(.62, .66, .16, 20), col('#f472b6', { roughness: 1 }), CAT.x, .1, CAT.z);
+    add(new THREE.TorusGeometry(.6, .07, 6, 20).rotateX(Math.PI / 2), col('#ec4899', { roughness: 1 }), CAT.x, .18, CAT.z);
+    const cat = makeCat('#e8873a', '#b8621f'); cat.position.set(CAT.x, .18, CAT.z); cat.rotation.y = .5; cat.scale.setScalar(1.25); root.add(cat); anim.cat = cat;
+    cat.children.filter(m => m.isMesh && m.geometry.parameters && m.geometry.parameters.height === .1).forEach(l => l.visible = false);   // paws tucked in (loaf)
+    cat.getObjectByName('body').position.y = .14; cat.getObjectByName('head').position.y = .32; cat.getObjectByName('tail').position.y = .12;
+    for (let k = 0; k < 3; k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.heartSprite(), transparent: true, depthWrite: false })); s.scale.setScalar(.3); s.visible = false; root.add(s); anim.catHearts.push({ s, life: 0 }); }
     // lights (only on while you're inside)
     for (const [x, y, z, c, i] of [[0, 3.2, -1, '#ff6b9a', 26], [0, 3, -4.2, '#ffd9b0', 16], [-5, 3, 0, '#ffb3c7', 12], [5, 3, 0, '#ffb3c7', 12], [0, 3, 3.6, '#ffd9b0', 10]]) {
       const l = new THREE.PointLight(c, 0, 14, 1.4); l.position.set(x, y, z); l.userData.i = i; root.add(l); lights.push(l);
@@ -151,7 +160,7 @@ export function createSecret(scene, world, blob, ui) {
   function setInside(on) {
     inside = on; root.visible = on; lhud.hidden = !on;
     lights.forEach(l => l.intensity = on ? l.userData.i : 0);
-    if (on) { $('#lh-t').textContent = '💗 ' + (data.title || 'For ' + (data.name || 'you')); startMusic(); } else { stopMusic(); love.hidden = true; }
+    if (on) { $('#lh-t').textContent = '💗 ' + (data.title || 'For ' + (data.name || 'you')); startMusic(); } else { stopMusic(); love.hidden = true; petT = 0; if (ui.purr) ui.purr(false); }
   }
   function showCard(html) { $('#love-c').innerHTML = html; love.hidden = false; $('#love-x').focus(); }
   const spots = () => [
@@ -159,8 +168,16 @@ export function createSecret(scene, world, blob, ui) {
     { x: 0, z: -RD / 2 + 1.2, r: 2.2, hint: 'Press E to read the letter', act: () => showCard(`<h2>${esc(data.title || 'For you')}</h2><p class="lv-dear">Dear ${esc(data.name || 'love')},</p><p class="lv-body">${esc(data.letter).replace(/\n/g, '<br>')}</p><p class="lv-from">Forever yours, ${esc(data.from || '')}</p>`) },
     ...[0, 1, 2, 3].map(k => ({ x: -RW / 2 + 1.1, z: -3.6 + k * 2.4, r: 1.1, hint: 'Press E to look closer', act: () => { const ph = (data.photos || [])[k]; showCard(ph && ph.src ? `<img class="lv-img" src="${esc(ph.src)}" alt=""><p class="lv-cap">${esc(ph.cap)}</p>` : '<p class="lv-cap">A frame waiting for our next photo 💗</p>'); } })),
     { x: RW / 2 - 1.2, z: -1.2, r: 1.8, hint: 'Press E to read our story', act: () => showCard(`<h2>Our story</h2><ul class="lv-tl">${(data.memories || []).map(([d, x]) => `<li><b>${esc(d)}</b><span>${esc(x)}</span></li>`).join('')}</ul>`) },
+    { x: CAT.x, z: CAT.z, r: 1.5, hint: `Press E to pet ${catName()} 🐱`, act: petCat },
     { x: RW / 2 - 1.4, z: 3, r: 1.4, hint: 'Press E to pick a note from the jar', act: () => { const rs = (data.reasons || []).filter(Boolean); showCard(`<div class="lv-note"><small>Reason #${rs.length ? 1 + Math.floor(Math.random() * rs.length) : 1} I love you</small><p>${esc(rs.length ? rs[Math.floor(Math.random() * rs.length)] : 'Because you are you.')}</p></div>`); } }
   ];
+  const catName = () => (data && data.cat) || 'Ginger';
+  const CAT_LINES = n => [`${catName()} purrs loudly and headbutts your hand.`, `${catName()} rolls over. That means ${esc(n)} is trusted.`, `${catName()} slow-blinks at you. In cat, that's "I love you".`, `${catName()} kneads the cushion and purrs. Best seat in the house.`, `${catName()} would like you to know: ${esc(n)} is the favourite human here.`];
+  function petCat() {
+    petT = 3.2; if (ui.purr) ui.purr(true); if (ui.meow && Math.random() < .5) ui.meow();
+    const lines = CAT_LINES(data.name || 'you'), l = lines[Math.floor(Math.random() * lines.length)];
+    if (ui.say) ui.say(`🐱 ${esc(l)}`);
+  }
   const localOf = w => ({ x: w.x - O.x, z: w.z - O.z });
   function spotAt(w) { const p = localOf(w); return spots().find(s => Math.hypot(p.x - s.x, p.z - s.z) < s.r); }
 
@@ -185,13 +202,29 @@ export function createSecret(scene, world, blob, ui) {
       for (let k = 0; k < anim.fairy.count; k++) anim.fairy.setColorAt(k, cc.set(Math.random() < .15 ? '#6b4b3a' : ['#ffd9a0', '#ffb3c7', '#fff3d6'][k % 3]));
       anim.fairy.instanceColor.needsUpdate = true;
     }
+    if (anim.cat) {   // breathing, tail, looking at you, blinking, purring when petted
+      const c = anim.cat, p = localOf(walker), head = c.getObjectByName('head'), tail = c.getObjectByName('tail'), body = c.getObjectByName('body');
+      body.scale.y = 1 + Math.sin(t * (petT > 0 ? 4 : 1.6)) * .04;
+      tail.rotation.y = Math.sin(t * (petT > 0 ? 2.5 : .9)) * .6; tail.rotation.x = -.15;
+      const want = Math.atan2(-(p.x - CAT.x), -(p.z - CAT.z)) - c.rotation.y, d = Math.hypot(p.x - CAT.x, p.z - CAT.z);
+      const yaw = d < 5 ? Math.max(-.8, Math.min(.8, ((want + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI)) : Math.sin(t * .3) * .3;
+      head.rotation.y += (yaw - head.rotation.y) * Math.min(1, dt * 3); head.rotation.z = petT > 0 ? Math.sin(t * 3) * .15 : 0;
+      blinkT -= dt; const shut = petT > 0 || blinkT < .15; if (blinkT < 0) blinkT = 2 + Math.random() * 4;
+      for (const n of ['eyeL', 'eyeR']) c.getObjectByName(n).scale.y = shut ? .15 : 1;
+      if (petT > 0) {
+        petT -= dt;
+        if (Math.random() < dt * 3) { const h = anim.catHearts.find(q => q.life <= 0); if (h) { h.life = 1.3; h.s.position.set(CAT.x + (Math.random() - .5) * .4, .9, CAT.z + (Math.random() - .5) * .4); h.s.visible = true; } }
+        if (petT <= 0 && ui.purr) ui.purr(false);
+      }
+      for (const h of anim.catHearts) { if (h.life <= 0) continue; h.life -= dt; h.s.position.y += dt * .6; h.s.material.opacity = Math.min(1, h.life); if (h.life <= 0) h.s.visible = false; }
+    }
     const s = spotAt(walker); $('#lh-hint').textContent = s ? s.hint : 'Walk around: W A S D, drag to look';
   }
   // keep the walker inside the room, around the pedestal and the table
   function clampWalker(w) {
     const p = localOf(w);
     p.x = Math.max(-RW / 2 + .4, Math.min(RW / 2 - .4, p.x)); p.z = Math.max(-RD / 2 + .4, Math.min(RD / 2 - .4, p.z));
-    for (const [cx, cz, r] of [[0, -1, 1.15], [RW / 2 - 1.4, 3, .75]]) { const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz) || 1e-3; if (d < r) { p.x = cx + dx / d * r; p.z = cz + dz / d * r; } }
+    for (const [cx, cz, r] of [[0, -1, 1.15], [RW / 2 - 1.4, 3, .75], [CAT.x, CAT.z, .85]]) { const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz) || 1e-3; if (d < r) { p.x = cx + dx / d * r; p.z = cz + dz / d * r; } }
     w.x = O.x + p.x; w.z = O.z + p.z;
   }
   return {
