@@ -7,6 +7,10 @@ import { createTraffic } from './traffic.js';
 import { createTrain } from './train.js';
 import { createTaxi } from './taxi.js';
 import { createSecret } from './secret.js';
+import { planNature } from './terrain.js';
+import { createNature } from './nature.js';
+import { createAnimals } from './animals.js';
+import { createAudio } from './audio.js';
 import * as T from './textures.js';
 
 const $ = s => document.querySelector(s);
@@ -24,9 +28,9 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) |
 let carType = CAR_TYPES[saved.type] ? saved.type : 'sedan', carPaint = PAINTS.includes(saved.paint) ? saved.paint : PAINTS[0];
 let fuel = Number.isFinite(saved.fuel) ? clamp(saved.fuel, 0, 100) : 100, coffees = saved.coffees | 0;
 let cash = Number.isFinite(saved.cash) ? saved.cash : 100, health = Number.isFinite(saved.health) ? clamp(saved.health, 0, 100) : 100, earned = saved.earned | 0;
-let nightT = saved.night ? 1 : 0, nightTarget = nightT;
-const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ type: carType, paint: carPaint, fuel: Math.round(fuel * 10) / 10, coffees, night: nightTarget > .5, cash: Math.round(cash * 100) / 100, health: Math.round(health), earned })); } catch (e) {} };
-const PRICE = { fuel: .3, roadFine: 25, redLight: 30, busted: 60, tow: 20, wreckTow: 40, train: 3, repair: .6 };
+let nightT = saved.night ? 1 : 0, nightTarget = nightT, radioSt = Number.isInteger(saved.radio) ? saved.radio : -1;
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ type: carType, paint: carPaint, fuel: Math.round(fuel * 10) / 10, coffees, night: nightTarget > .5, radio: audio ? audio.radio.station : radioSt, muted: audio ? audio.muted : !!saved.muted, cash: Math.round(cash * 100) / 100, health: Math.round(health), earned })); } catch (e) {} };
+const PRICE = { fuel: .3, busted: 10, tow: 20, wreckTow: 40, train: 3, repair: .6 };
 
 /* ---------- renderer / scene ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, canvas: $('#gl'), powerPreference: 'high-performance' });
@@ -40,7 +44,7 @@ const scene = new THREE.Scene();
 const DAY = { bg: new THREE.Color('#bfe1f6'), fog: new THREE.Color('#cde7f7'), sky: new THREE.Color('#ffffff'), ground: new THREE.Color('#86967a'), sun: new THREE.Color('#fff3df') };
 const NIGHT = { bg: new THREE.Color('#0a1330'), fog: new THREE.Color('#111c3d'), sky: new THREE.Color('#5d76c4'), ground: new THREE.Color('#1c2236'), sun: new THREE.Color('#9db4ff') };
 scene.background = DAY.bg.clone();
-scene.fog = new THREE.Fog(DAY.fog.clone(), 160, 620);
+scene.fog = new THREE.Fog(DAY.fog.clone(), 170, 950);
 const hemi = new THREE.HemisphereLight('#ffffff', '#86967a', 1.25); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff3df', 2.6);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -65,7 +69,9 @@ const moon = new THREE.Mesh(new THREE.SphereGeometry(34, 20, 14), new THREE.Mesh
 moon.position.set(700, 700, 500); sky.add(stars, moon);
 
 /* ---------- state ---------- */
-let D, world, sectors, player, cockpit, people, traffic, train, taxi, secret, glowPools, glowHalos, running = false;
+let D, world, sectors, player, cockpit, people, traffic, train, taxi, secret, nature, animals, glowPools, glowHalos, running = false;
+const audio = createAudio(); audio.mute(!!saved.muted);
+let viewing = null;   // the summit viewpoint camera
 const car = { x: 0, z: 0, h: 0, v: 0, steer: 0, y: 0 };
 const walker = { active: false, x: 0, z: 0, y: 0, h: 0, v: 0, phase: 0, sitting: null, cup: null, room: false, train: false };
 let avatar = null, handCup = null;
@@ -74,7 +80,7 @@ let mode = 0; // 0 first person, 1 chase, 2 overview
 const MODES = ['Driver view', 'Chase view', 'City overview'], FOOT_MODES = ['First person', 'Third person', 'City overview'];
 let lookYaw = 0, lookPitch = 0, dragging = false, active = null, district = null, mapOpen = false;
 let parked = null, parkT = 0, buff = null, refueling = false, lowWarned = false, emptyWarned = false;
-let chase = null, bustT = 0, parkCheck = null, redCool = 0, lastJ = null, wreckWarned = false;
+let chase = null, bustT = 0, wreckWarned = false, carPitch = 0, barrierWarned = false;
 const locks = { cafe: false, garage: false };
 const focus = () => walker.active ? walker : car;
 
@@ -87,24 +93,10 @@ function idleMat(sec) {
 }
 const menuOpen = () => mapOpen || !$('#cafe').hidden || !$('#cars').hidden || (secret && secret.menuOpen());
 
-/* ---------- sound (siren, crash) ---------- */
-let AC = null, siren = null;
-function audioInit() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
-function crashSound(k) {
-  if (!AC) return;
-  const n = AC.sampleRate * .25, buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
-  const s = AC.createBufferSource(), g = AC.createGain(), f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
-  g.gain.value = Math.min(.5, .1 + k * .02); s.buffer = buf; s.connect(f); f.connect(g); g.connect(AC.destination); s.start();
-}
-function sirenUpdate(on, vol) {
-  if (!AC) return;
-  if (on && !siren) { const o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 1400; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(AC.destination); o.start(); siren = { o, g }; }
-  if (!siren) return;
-  if (!on) { siren.o.stop(); siren = null; return; }
-  siren.o.frequency.setTargetAtTime(Math.sin(performance.now() / 1000 * Math.PI * 1.6) > 0 ? 920 : 660, AC.currentTime, .02);
-  siren.g.gain.setTargetAtTime(vol * .05, AC.currentTime, .1);
-}
+/* ---------- sound: see audio.js ---------- */
+const crashSound = k => audio.fx.crash(k);
+const sirenUpdate = (on, vol) => audio.siren(on, vol);
+const sfxAt = (fn, d, max = 30, vol = .35) => { if (d < max) fn(vol * (1 - d / max)); };
 
 /* ---------- boot ---------- */
 async function boot() {
@@ -117,14 +109,18 @@ async function boot() {
   const X = await loadExternal(D, status);
   sectors = buildSectors(D, X);
   status('Building the city…'); await sleep(30);
-  world = buildWorld(scene, sectors, { idleMat, secret: !!(D.secret && D.secret.ct) });
+  world = buildWorld(scene, sectors, { idleMat, secret: !!(D.secret && D.secret.ct), nature: planNature });
   status('Laying the railway…'); await sleep(10);
   train = createTrain(scene, world);
   traffic = createTraffic(scene, world);
+  status('Raising the mountain…'); await sleep(10);
+  nature = createNature(scene, world);
   status('Waking up the citizens…'); await sleep(10);
   people = createPeople(scene, world, { onHit: pedestrianHit });
+  animals = createAnimals(scene, world);
   taxi = createTaxi(scene, world, { toast, panel: h => { $('#taxi').innerHTML = h; $('#taxi').hidden = !h; }, isTaxi: () => carType === 'taxi' && !walker.active, pay: (n, msg) => { cash += n; earned += n; persist(); toast(msg, '#16a34a'); } });
-  secret = createSecret(scene, world, D.secret, { enter: enterRoom, exit: exitRoom });
+  secret = createSecret(scene, world, D.secret, { enter: enterRoom, exit: exitRoom, purr: on => audio.purr(on), meow: () => audio.fx.meow(.35), say: h => toast(h, '#c2410c') });
+  audio.radio.news(headlines(), h => { if (audio.radio.station === 4) $('#radio-now').textContent = h; });
   makeGlow();
   avatar = makePerson({ shirt: '#e8483b', pants: '#1e3a5f', skin: '#c68863', hair: '#2a1b12' }); avatar.visible = false; scene.add(avatar);
   handCup = new THREE.Mesh(new THREE.CylinderGeometry(.045, .036, .13, 10), new THREE.MeshStandardMaterial({ color: '#f5f1ea' })); handCup.position.set(.22, -.26, -.45); handCup.visible = false; camera.add(handCup);
@@ -142,7 +138,7 @@ async function boot() {
   $('#go').focus();
   requestAnimationFrame(loop);
 }
-$('#go').onclick = () => { $('#start').hidden = true; $('#hud').hidden = false; running = true; audioInit(); if (matchMedia('(pointer:coarse)').matches) $('#touch').hidden = false; updateHud(0); };
+$('#go').onclick = () => { $('#start').hidden = true; $('#hud').hidden = false; running = true; audio.init(); if (radioSt >= 0) { audio.radio.set(radioSt); } updateRadio(); if (matchMedia('(pointer:coarse)').matches) $('#touch').hidden = false; updateHud(0); };
 
 /* ---------- player car ---------- */
 function buildPlayer() {
@@ -182,24 +178,26 @@ function step(dt) {
   else v -= Math.sign(v) * Math.min(Math.abs(v), 4 * dt);
   if (hand || !drive) v -= Math.sign(v) * Math.min(Math.abs(v), 26 * dt);
   if (v > MAXF) v = Math.max(MAXF, v - 30 * dt);
+  if (drive && !hand) v -= Math.sin(carPitch) * 5.5 * dt;   // hills slow you down going up, speed you up going down
   car.v = clamp(v, -MAXR, Math.max(MAXF, car.v));
   const target = ((left ? 1 : 0) - (right ? 1 : 0)) * .6 / (1 + Math.abs(car.v) / 16);
   car.steer += (target - car.steer) * Math.min(1, dt * 8);
   car.h += car.v / WB * Math.tan(car.steer) * dt;
   const ox = car.x, oz = car.z, speed = Math.abs(car.v);
   car.x += -Math.sin(car.h) * car.v * dt; car.z += -Math.cos(car.h) * car.v * dt;
-  const hit = collide();
+  const hit = collide(ox, oz);
   if (hit) crash(speed, hit);
-  car.y += ((world.onSlab(car.x, car.z) ? GRASS : 0) - car.y) * Math.min(1, dt * 10);
+  car.y += (groundAt(car.x, car.z) - car.y) * Math.min(1, dt * 14);
   if (!empty && drive) {
     fuel = Math.max(0, fuel - Math.hypot(car.x - ox, car.z - oz) / ct.range * 100 * (boost && fwd ? 1.7 : 1) * (bf ? bf.eco : 1));
     if (fuel < 20 && !lowWarned) { lowWarned = true; toast('⛽ Fuel low: follow the ⛽ icons on the map', '#d97706'); }
     if (fuel <= 0 && !emptyWarned) { emptyWarned = true; toast('Out of fuel! Crawl to a fuel station or press R for a tow ($' + PRICE.tow + ')', '#dc2626'); }
   }
 }
-/* where the car may be: inside the city, or in a station car park */
-const carOK = (x, z) => { const b = world.bounds; return (x > b.x0 + 2 && x < b.x1 - 2 && z > b.z0 + 2 && z < b.z1 - 2) || train.carArea(x, z); };
-function collide() {
+/* where the car may be: inside the city, a station car park, or the countryside road */
+const carOK = (x, z) => { const b = world.bounds; return (x > b.x0 + 2 && x < b.x1 - 2 && z > b.z0 + 2 && z < b.z1 - 2) || train.carArea(x, z) || nature.carArea(x, z); };
+const groundAt = (x, z) => { const y = nature.surfaceY(x, z); return y != null ? y : world.onSlab(x, z) ? GRASS : 0; };
+function collide(ox, oz) {
   const fx = -Math.sin(car.h), fz = -Math.cos(car.h);
   let hit = null;
   for (const off of [1.3, -1.3, 0]) {
@@ -223,7 +221,16 @@ function collide() {
     const cop = traffic.police;
     if (cop.m.visible) { const dx = px - cop.x, dz = pz - cop.z, d = Math.hypot(dx, dz) || 1e-3; if (d < 2.4) push(dx / d, dz / d, 2.4 - d, 'cop'); }
   }
-  if (!carOK(car.x, car.z)) { const b = world.bounds; if (!train.carArea(car.x, car.z)) { car.x = clamp(car.x, b.x0 + 2, b.x1 - 2); car.z = clamp(car.z, b.z0 + 2, b.z1 - 2); } hit = hit || 'wall'; }
+  if (ox != null && nature.blocked(car.x, car.z) && !nature.blocked(ox, oz)) {   // level crossing barrier: just stop, no damage
+    car.x = ox; car.z = oz; car.v = 0;
+    if (!barrierWarned) { barrierWarned = true; toast('🚧 Barrier down: wait for the train to pass', '#b91c1c'); setTimeout(() => barrierWarned = false, 6000); }
+    return null;
+  }
+  if (!carOK(car.x, car.z)) {
+    if (ox != null && carOK(ox, oz)) { car.x = ox; car.z = oz; }   // stay on the road
+    else { const b = world.bounds; car.x = clamp(car.x, b.x0 + 2, b.x1 - 2); car.z = clamp(car.z, b.z0 + 2, b.z1 - 2); }
+    hit = hit || 'wall';
+  }
   if (hit) car.v *= .55;
   return hit;
 }
@@ -269,19 +276,6 @@ function updateChase(dt) {
     chase = null; traffic.endChase(); $('#chase').hidden = true; toast('😎 You lost the police!', '#16a34a');
   }
 }
-/* red-light cameras at every junction with signals */
-function redLights(dt) {
-  redCool -= dt;
-  if (walker.active) { lastJ = null; return; }
-  const i = Math.round((car.x + P / 2) / P), j = Math.round((car.z + P / 2) / P), jx = i * P - P / 2, jz = j * P - P / 2;
-  const inJ = Math.abs(car.x - jx) < 7 && Math.abs(car.z - jz) < 7 ? i + ',' + j : null;
-  if (inJ && inJ !== lastJ && Math.abs(car.v) > 4 && redCool <= 0 && traffic.junction(i, j)) {
-    const axis = Math.abs(Math.sin(car.h)) > Math.abs(Math.cos(car.h)) ? 'x' : 'z';
-    if (traffic.phaseAt(i, j, axis) === 'r') { cash -= PRICE.redLight; redCool = 8; persist(); toast(`📸 You ran a red light: $${PRICE.redLight} fine`, '#b91c1c'); }
-  }
-  lastJ = inJ;
-}
-
 /* ---------- on foot ---------- */
 function getOut() {
   if (walker.active || Math.abs(car.v) > 2 || parked) { if (parked) toast('Reverse out of the garage first, or press F once you stop outside', '#334155'); else toast('Stop the car first', '#334155'); return; }
@@ -290,20 +284,20 @@ function getOut() {
   footCollide(); avatar.visible = mode !== 0; lookYaw = lookPitch = 0; camInit = false;
   cockpit.visible = false; player.traverse(o => { if (o.name === 'cabin' || o.name === 'roof') o.visible = true; });
   if (taxi.on) taxi.stop('🚕 Off duty: you got out of the taxi');
-  const legal = parkingSpot();
-  parkCheck = legal ? null : { t: 10 };
-  toast(legal ? `✅ Parked: ${legal}. Press F near the car to drive again` : '⚠️ No parking on the road! Use a garage, a parking lot or a station car park', legal ? '#16a34a' : '#d97706');
-  setMode(mode);
+  const spot = parkingSpot();
+  toast(spot ? `🅿️ Parked ${spot}. Press F near the car to drive again` : '🚶 Out for a walk. Press F near the car to drive again', '#16a34a');
+  audio.radio.audible(false); audio.horn(false);
+  setMode(mode); updateRadio();
 }
 function getIn() {
   if (!walker.active || walker.room || walker.train) return;
   if (Math.hypot(walker.x - car.x, walker.z - car.z) > 3.6) { toast('Walk to your car to get in', '#334155'); return; }
-  standUp(); walker.active = false; avatar.visible = false; parkCheck = null; setMode(mode);
+  standUp(); walker.active = false; avatar.visible = false; setMode(mode); updateRadio();
 }
 const legalSpots = () => world.spaces;
 function parkingSpot() {
   for (const b of world.buildings) { const y = b.bay; if (car.x > y.x0 - .5 && car.x < y.x1 + .5 && car.z > y.z0 - .5 && car.z < y.z1 + .5) return 'in the ' + b.it.title + ' garage'; }
-  if (legalSpots().some(s => Math.hypot(s.x - car.x, s.z - car.z) < 2.4)) return 'in a marked space';
+  const sp = legalSpots().find(s => Math.hypot(s.x - car.x, s.z - car.z) < 2.4); if (sp) return sp.view ? 'at the viewpoint' : sp.lake ? 'by the lake' : 'in a marked space';
   if (train.carArea(car.x, car.z)) return 'at the station car park';
   const g = world.services.find(s => s.type === 'garage'); if (g && Math.hypot(g.x - car.x, g.z - car.z) < 7) return 'in My Garage';
   return null;
@@ -331,12 +325,13 @@ function stepFoot(dt) {
     walker.x += -Math.sin(walker.h) * walker.v * dt; walker.z += -Math.cos(walker.h) * walker.v * dt;
     footCollide();
     if (!walker.room) {
-      const b = world.bounds, ok = (walker.x > b.x0 + .5 && walker.x < b.x1 - .5 && walker.z > b.z0 + .5 && walker.z < b.z1 - .5) || train.footArea(walker.x, walker.z);
+      const b = world.bounds, ok = (walker.x > b.x0 + .5 && walker.x < b.x1 - .5 && walker.z > b.z0 + .5 && walker.z < b.z1 - .5) || train.footArea(walker.x, walker.z) || nature.footArea(walker.x, walker.z);
       if (!ok) { walker.x = ox; walker.z = oz; }
-      const py = train.footY(walker.x, walker.z), gy = py ?? (world.onSlab(walker.x, walker.z) ? GRASS : 0);
+      const py = train.footY(walker.x, walker.z) ?? nature.surfaceY(walker.x, walker.z), gy = py ?? (world.onSlab(walker.x, walker.z) ? GRASS : 0);
       walker.y += (gy - walker.y) * Math.min(1, dt * 12);
     }
-    walker.phase += Math.abs(walker.v) * dt * 3.2;
+    const ph0 = walker.phase; walker.phase += Math.abs(walker.v) * dt * 3.2;
+    if (Math.floor(ph0 / Math.PI) !== Math.floor(walker.phase / Math.PI)) audio.fx.step(.025 + Math.abs(walker.v) * .006);
   }
 }
 function placeAvatar() {
@@ -386,11 +381,15 @@ function footHint() {
   if (w.cup && people.chairNear(w.x, w.z)) return '🪑 Press E to sit and enjoy your coffee';
   if (cafe && Math.hypot(w.x - cafe.counter.x, w.z - cafe.counter.z) < 1.6) return w.cup ? '☕ Find a free chair and press E to sit' : '☕ Press E to order a coffee';
   if (people.chairNear(w.x, w.z)) return '🪑 Press E to sit down';
+  if (nearScope()) return '🔭 Press E to look through the binoculars';
+  const pet = animals.near(w.x, w.z); if (pet) return pet.cat ? '🐱 Press E to pet the cat' : '🐶 Press E to pet the dog';
+  if (nature.plan.onSummit(w.x, w.z, 1)) return '🏔️ Summit viewpoint: walk to the binoculars';
   if (Math.hypot(w.x - car.x, w.z - car.z) < 3.6) return '🚗 Press F to get in';
   return '';
 }
 function interact() {
-  if (!walker.active) { openLink(); return; }
+  if (viewing) { stopView(); return; }
+  if (!walker.active) { if (canViewCar()) { startView(); return; } openLink(); return; }
   const w = walker;
   if (w.room) { secret.interact(w); return; }
   if (w.train) return;
@@ -404,6 +403,8 @@ function interact() {
   if (ch && w.cup) { sitDown(ch); return; }
   if (cafe && Math.hypot(w.x - cafe.counter.x, w.z - cafe.counter.z) < 1.6) { openCafe(true); return; }
   if (ch) { sitDown(ch); return; }
+  if (nearScope()) { startView(); return; }
+  const pet = animals.near(w.x, w.z); if (pet) { const k = animals.pet(pet); if (k === 'meow') { audio.fx.meow(.4); audio.purr(true); setTimeout(() => audio.purr(false), 2000); } else audio.fx.bark(.35); return; }
   openLink();
 }
 
@@ -431,7 +432,14 @@ function updateCamera(dt) {
   const showroom = !$('#cars').hidden;
   if (!dragging) { lookYaw *= 1 - Math.min(1, dt * 2); if (!walker.active) lookPitch *= 1 - Math.min(1, dt * 2); }
   handCup.visible = walker.active && !!walker.cup && mode === 0 && !walker.sitting && !walker.train;
-  if (walker.train) { train.camPose(camera, dt); if (Math.abs(camera.fov - 66) > .5) { camera.fov = 66; camera.updateProjectionMatrix(); } camInit = false; }
+  if (viewing) {
+    const vp = nature.viewpoint; viewing.t += dt;
+    const turn = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0);
+    viewing.yaw = clamp(viewing.yaw + turn * dt * .6, -1.3, 1.3);
+    const a = vp.toCity, px = vp.x + Math.cos(a) * (vp.r - 1.2), pz = vp.z + Math.sin(a) * (vp.r - 1.2), ya = a + viewing.yaw + Math.sin(viewing.t * .12) * .08;
+    smoothTo(tmp.set(px, vp.y + 3.4, pz), tgt.set(px + Math.cos(ya) * 100, vp.y - 13 + Math.sin(viewing.t * .2) * 2, pz + Math.sin(ya) * 100), 58, dt, 1.6);
+    camInit = false;
+  } else if (walker.train) { train.camPose(camera, dt); if (Math.abs(camera.fov - 66) > .5) { camera.fov = 66; camera.updateProjectionMatrix(); } camInit = false; }
   else if (showroom) {
     orbit += dt * .45;
     smoothTo(tmp.set(car.x + Math.sin(orbit) * 7, car.y + 3.4, car.z + Math.cos(orbit) * 7), tgt.set(car.x, car.y + .9, car.z), 55, dt, 4);
@@ -458,7 +466,7 @@ function updateCamera(dt) {
     player.updateMatrixWorld();
     camera.position.copy(player.localToWorld(tmp.set(-.36, CAR_TYPES[carType].eye, .1)));
     const h = car.h + lookYaw;
-    camera.lookAt(tgt.set(camera.position.x - Math.sin(h) * 10, camera.position.y - .9 + lookPitch * 10, camera.position.z - Math.cos(h) * 10));
+    camera.lookAt(tgt.set(camera.position.x - Math.sin(h) * 10, camera.position.y - .9 + (lookPitch + Math.tan(carPitch)) * 10, camera.position.z - Math.cos(h) * 10));
     const f = 72 + Math.abs(car.v) * .35; if (Math.abs(camera.fov - f) > .3) { camera.fov = f; camera.updateProjectionMatrix(); }
     const sw = cockpit.getObjectByName('steer'); if (sw) sw.rotation.z = car.steer * 2.2;
     camInit = true;
@@ -527,10 +535,10 @@ function updateServices(dt) {
       else if (d < 12 && !locks[sv.type]) hint = hint || (sv.type === 'cafe' ? '☕ Drive up to the window to order' : '🅿 Drive onto the turntable: change cars or repair');
     }
   }
+  if (!hint && canViewCar()) hint = '🔭 Press E to enjoy the view over the city';
+  if (viewing) hint = '';
   if (!hint && !walker.active && health <= 0) hint = `🔥 Wrecked. Press R for a tow truck ($${PRICE.wreckTow})`;
   const el = $('#svc'); if (el.textContent !== hint) { el.textContent = hint; el.hidden = !hint; }
-  // illegal parking: a ticket if the car is left on the road
-  if (parkCheck && walker.active && !walker.room) { parkCheck.t -= dt; if (parkCheck.t <= 0) { cash -= PRICE.roadFine; parkCheck = null; persist(); toast(`🅿️ Parking ticket: $${PRICE.roadFine}. Leave the car in a marked space or a garage`, '#b91c1c'); } }
 }
 
 /* ---------- menus ---------- */
@@ -589,13 +597,14 @@ function makeGlow() {
 }
 function applyNight(k) {
   scene.background.lerpColors(DAY.bg, NIGHT.bg, k); scene.fog.color.lerpColors(DAY.fog, NIGHT.fog, k);
-  scene.fog.near = lerp(160, 90, k); scene.fog.far = lerp(620, 520, k);
+  scene.fog.near = lerp(170, 100, k); scene.fog.far = lerp(950, 760, k);
   hemi.intensity = lerp(1.25, .32, k); hemi.color.lerpColors(DAY.sky, NIGHT.sky, k); hemi.groundColor.lerpColors(DAY.ground, NIGHT.ground, k);
   sun.intensity = lerp(2.6, .38, k); sun.color.lerpColors(DAY.sun, NIGHT.sun, k);
   renderer.toneMappingExposure = lerp(1, 1.2, k);
   const N = world.night;
   N.facades.forEach(m => m.emissiveIntensity = 1.15 * k);
   train.nightMats.forEach(m => m.emissiveIntensity = .9 * k);
+  nature.nightMats.forEach(m => m.emissiveIntensity = .1 + 2.4 * k);
   N.glass.emissiveIntensity = .6 * k; N.lamp.emissiveIntensity = .5 + 3 * k; N.warm.emissiveIntensity = .25 + 1.4 * k;
   N.signs.forEach(m => m.emissiveIntensity = .55 * k); N.hl.emissiveIntensity = .6 + 2.6 * k; N.tl.emissiveIntensity = .4 + 1.4 * k;
   glowPools.material.opacity = .55 * k; glowHalos.material.opacity = .9 * k; glowPools.visible = glowHalos.visible = k > .01;
@@ -610,7 +619,7 @@ function updateNight(dt) {
   if (nightT !== nightTarget) { nightT = Math.abs(nightTarget - nightT) < .01 ? nightTarget : nightT + Math.sign(nightTarget - nightT) * dt * .6; applyNight(nightT); }
   if (nightT <= 0 || walker.room) return;
   const fx = -Math.sin(car.h), fz = -Math.cos(car.h);
-  headlight.position.set(car.x + fx * 2.2, car.y + .9, car.z + fz * 2.2); headTarget.position.set(car.x + fx * 18, 0, car.z + fz * 18);
+  headlight.position.set(car.x + fx * 2.2, car.y + .9, car.z + fz * 2.2); headTarget.position.set(car.x + fx * 18, car.y + Math.sin(carPitch) * 18, car.z + fz * 18);
   if ((lampTick -= dt) < 0) {
     lampTick = .3; const f = focus();
     const near = world.lampSpots.map(p => [p, (p[0] - f.x) ** 2 + (p[1] - f.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, lampLights.length);
@@ -670,13 +679,16 @@ function updateHud(dt) {
 }
 
 /* ---------- minimap ---------- */
-let mapImg, mapScale, mapOff;
+let mapImg, mapScale, mapOff, followK = 1.6;
 const SV_ICON = { fuel: '⛽', cafe: '☕', garage: '🅿️' };
 function drawStaticMap() {
-  const b = world.bounds, M = 20, X0 = b.x0 - M, Z0 = b.z0 - M, W = b.x1 - b.x0 + M * 2, H = b.z1 - b.z0 + M * 2, S = 560 / Math.max(W, H);
+  const b = world.bounds, M = 20, ex = nature.extent(), X0 = Math.min(b.x0, ex.x0) - M, Z0 = Math.min(b.z0, ex.z0) - M;
+  const W = Math.max(b.x1, ex.x1) + M - X0, H = Math.max(b.z1, ex.z1) + M - Z0, S = 1000 / Math.max(W, H);
+  followK = 1.6 * (560 / Math.max(b.x1 - b.x0 + M * 2, b.z1 - b.z0 + M * 2)) / S;
   mapScale = S; mapOff = [X0, Z0];
   const c = T.canvas(Math.ceil(W * S), Math.ceil(H * S)), g = c.getContext('2d');
   g.fillStyle = '#86c64f'; g.fillRect(0, 0, c.width, c.height);
+  nature.drawMap(g, X0, Z0, S);
   // railway
   g.strokeStyle = '#6b6560'; g.lineWidth = 3; g.setLineDash([5, 3]); g.beginPath();
   for (let s = 0; s <= train.length; s += 4) { const p = train.at(s); g[s ? 'lineTo' : 'moveTo']((p.x - X0) * S, (p.z - Z0) * S); }
@@ -691,13 +703,15 @@ function drawStaticMap() {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const icon = (x, y, e) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.font = '12px sans-serif'; g.fillText(e, x, y + 1); };
   for (const sv of world.services) icon((sv.icon.x - X0) * S, (sv.icon.z - Z0) * S, SV_ICON[sv.type]);
+  icon((nature.viewpoint.x - X0) * S, (nature.viewpoint.z - Z0) * S, '🔭');
+  icon((nature.plan.pull.x0 + 6 - X0) * S, (nature.plan.pull.z1 + 4 - Z0) * S, '🦆');
   for (const st of train.stations) { g.fillStyle = '#d8d8d3'; g.fillRect((st.plat.x0 - X0) * S, (st.plat.z0 - Z0) * S, (st.plat.x1 - st.plat.x0) * S, (st.plat.z1 - st.plat.z0) * S); icon((st.x - X0) * S, (st.z - Z0) * S, '🚉'); }
   mapImg = c;
 }
 function drawMap(cv, follow) {
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, f = focus();
   g.fillStyle = '#86c64f'; g.fillRect(0, 0, W, H);
-  const k = follow ? 1.6 : Math.min(W / mapImg.width, H / mapImg.height) * .94;
+  const k = follow ? followK : Math.min(W / mapImg.width, H / mapImg.height) * .94;
   const P2 = (x, z) => [(x - mapOff[0]) * mapScale, (z - mapOff[1]) * mapScale];
   const [cx, cz] = P2(f.x, f.z);
   g.save();
@@ -726,18 +740,20 @@ function toggleMap(on = !mapOpen) {
   if (on) {
     $('#bm-list').innerHTML = world.districts.filter(d => !d.sector.service).map(d => `<button data-d="${world.districts.indexOf(d)}" style="--c:${esc(d.sector.color)}"><i></i>${esc(d.sector.name)}<small>${d.sector.items.length}</small></button>`).join('')
       + '<p class="mut sv">Services</p>' + world.services.map((s, i) => `<button data-s="${i}" style="--c:#0ea5e9"><i></i>${SV_ICON[s.type]} ${esc(s.label)}</button>`).join('')
-      + train.stations.map((s, i) => `<button data-t="${i}" style="--c:#1d5fd1"><i></i>🚉 ${esc(s.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()))}</button>`).join('');
+      + train.stations.map((s, i) => `<button data-t="${i}" style="--c:#1d5fd1"><i></i>🚉 ${esc(s.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()))}</button>`).join('')
+      + '<p class="mut sv">Countryside</p><button data-n="view" style="--c:#15803d"><i></i>🔭 Summit viewpoint</button><button data-n="lake" style="--c:#0284c7"><i></i>🦆 Lakeside</button>';
     const cv = $('#bm-cv'), r = cv.getBoundingClientRect(); cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio;
   }
 }
 /* fast travel from the map: only when you are in the car (or walking, which brings the car along) */
-function travelReset() { if (walker.active) { standUp(); walker.active = false; avatar.visible = false; parkCheck = null; setMode(mode); } }
+function travelReset() { viewing = null; if (walker.active) { standUp(); walker.active = false; avatar.visible = false; setMode(mode); updateRadio(); } }
 $('#bm-list').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (chase) { toast('🚨 No fast travel during a police chase!', '#1d4ed8'); return; }
   travelReset();
   if (b.dataset.s) goToService(world.services[+b.dataset.s]);
   else if (b.dataset.t) { const st = train.stations[+b.dataset.t], sp = st.spaces[1] || st.spaces[0]; teleport(sp.x, sp.z, sp.h); }
+  else if (b.dataset.n) { const sp = world.spaces.find(x => b.dataset.n === 'view' ? x.view : x.lake); teleport(sp.x, sp.z, sp.h); car.y = groundAt(sp.x, sp.z); }
   else { const d = world.districts[+b.dataset.d], first = world.buildings.find(x => x.it.sector === d.sector); if (first) goTo(first); }
   toggleMap(false);
 };
@@ -756,7 +772,7 @@ $('#bm-x').onclick = () => toggleMap(false);
 /* ---------- positioning ---------- */
 function goTo(b) { teleport(b.doorPoint.x + (b.heading > 0 ? 8 : -8), b.doorPoint.z, b.heading); }
 function goToService(sv) { teleport(sv.road.x + (sv.heading > 0 ? 8 : -8), sv.road.z, sv.heading); }
-function teleport(x, z, h) { Object.assign(car, { x, z, h, v: 0, steer: 0 }); lookYaw = lookPitch = 0; camInit = false; parked = null; }
+function teleport(x, z, h) { Object.assign(car, { x, z, h, v: 0, steer: 0 }); car.y = groundAt(x, z); lookYaw = lookPitch = 0; camInit = false; parked = null; }
 function tow() {
   if (walker.active) { toast('Get in your car first (F)', '#334155'); return; }
   if (chase) { toast('🚨 No tow trucks during a police chase!', '#1d4ed8'); return; }
@@ -769,13 +785,71 @@ function tow() {
   if (fuel <= 0 && sv) { cash -= PRICE.tow; persist(); goToService(sv); toast(`🚚 Towed to the nearest fuel station (-$${PRICE.tow})`, '#0ea5e9'); } else goTo(world.buildings[0]);
 }
 
+/* ---------- sound, horn, radio ---------- */
+let honked = false, hornTouch = false, bellT = 0;
+function updateSound(dt) {
+  const inCar = !walker.active, f = walker.train ? camera.position : focus(), b = world.bounds;
+  const out = Math.max(0, Math.max(b.x0 - f.x, f.x - b.x1, b.z0 - f.z, f.z - b.z1));
+  const fy = walker.active ? walker.y : car.y;
+  audio.engine(inCar && running && !viewing && !menuOpen() && health > 0, car.v, (keys.ArrowUp || keys.KeyW) && inCar ? 1 : 0);
+  audio.ambient(dt, { city: walker.room ? 0 : clamp(1 - out / 120, 0, 1), night: nightT, height: clamp(fy / nature.viewpoint.y, 0, 1), water: nature.nearWater(f.x, f.z), room: walker.room, inCar: inCar && !viewing, wild: clamp(out / 150, 0, 1) });
+  // horn (G, or the 📯 button)
+  const honk = inCar && !viewing && (keys.KeyG || hornTouch);
+  audio.horn(honk);
+  if (honk && !honked) {
+    people.honk(car.x, car.z, car.h);
+    animals.honk(car.x, car.z).slice(0, 2).forEach((d, i) => setTimeout(() => sfxAt(v => audio.fx.bark(v), d, 25, .3), 300 + i * 450));
+  }
+  honked = honk;
+  // the level crossing bell
+  if (nature.bellOn && (bellT -= dt) < 0) { bellT = .5; sfxAt(v => audio.fx.bell(v), Math.hypot(nature.railX - f.x, nature.zRoad - f.z), 120, 1); }
+  audio.radio.audible(inCar && !walker.room && !viewing && running);
+}
+function updateRadio() {
+  const i = audio.radio.station, el = $('#radio');
+  $('#b-radio').classList.toggle('on', i >= 0);
+  if (i < 0 || walker.active) { el.hidden = true; return; }
+  const st = audio.radio.stations[i];
+  el.hidden = false; $('#radio-st').textContent = `📻 ${st.freq} ${st.name}`;
+  $('#radio-now').textContent = st.news ? 'Live from downtown' : ['Chill beats to drive to', 'Neon nights on the highway', 'Live from the café', 'The city orchestra', ''][i];
+}
+function nextStation() {
+  if (walker.active) { toast('📻 The radio is in the car', '#334155'); return; }
+  audio.init(); const i = audio.radio.next(); updateRadio(); persist();
+  toast(i < 0 ? '📻 Radio off' : `📻 ${audio.radio.stations[i].freq} · ${audio.radio.stations[i].name}`, '#7c3aed');
+}
+function toggleMute() { audio.init(); audio.mute(!audio.muted); $('#b-snd').textContent = audio.muted ? '🔇' : '🔊'; persist(); }
+/* City News reads out headlines made from the portfolio */
+function headlines() {
+  const name = D.site.name || 'our host', items = sectors.flatMap(sc => sc.items.slice(0, 3).map(it => ({ it, sc })));
+  const H = [`This is City News on ninety nine point nine. You're driving through ${name}'s portfolio city.`];
+  for (const { it, sc } of items.slice(0, 18)) {
+    const st = it.stats && it.stats[0];
+    H.push(`In ${sc.name} news: ${it.title}${it.sub ? ', ' + it.sub : ''}.${st ? ` The latest figure: ${st[0]} ${st[1]}.` : ''}`);
+  }
+  H.push('Traffic report: the mountain road is clear. Watch out for the level crossing barriers when the train comes through.');
+  H.push('Weather: sunny over downtown, with a light breeze at the summit viewpoint. The ducks at the lake say hello.');
+  H.push('Reminder: the café on the Service Center block is open. Walk in, grab a cup and take a seat on the patio.');
+  return H;
+}
+
+/* ---------- the summit viewpoint ---------- */
+const canViewCar = () => !walker.active && Math.abs(car.v) < 1 && nature.plan.onSummit(car.x, car.z, 1);
+const nearScope = () => walker.active && nature.scopes.some(sc => Math.hypot(sc.x - walker.x, sc.z - walker.z) < 2.2);
+function startView() {
+  viewing = { yaw: 0, t: 0 }; car.v = 0; $('#view').hidden = false; $('#info').hidden = true;
+  world.districts.forEach(d => d.label.visible = true);
+  toast('🔭 What a view! The whole portfolio city', '#14532d');
+}
+function stopView() { viewing = null; $('#view').hidden = true; setMode(mode); if (active) $('#info').hidden = false; }
+
 /* ---------- input ---------- */
 const closeMenus = () => { toggleMap(false); $('#help').hidden = true; $('#cafe').hidden = true; if (secret) secret.close(); if (!$('#cars').hidden) $('#cars-go').click(); };
 function toggleFoot() { if (walker.active) getIn(); else getOut(); }
 addEventListener('keydown', e => {
   if (!running) return;
   if (e.target.matches && e.target.matches('input, textarea')) return;
-  if (e.code === 'Escape') { closeMenus(); return; }
+  if (e.code === 'Escape') { if (viewing) { stopView(); return; } closeMenus(); return; }
   if (menuOpen()) { if (e.code === 'KeyM' && mapOpen) toggleMap(false); return; }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
@@ -789,6 +863,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyN') setNight(nightTarget < .5);
   else if (e.code === 'KeyH') $('#help').hidden = !$('#help').hidden;
   else if (e.code === 'KeyR') tow();
+  else if (e.code === 'KeyQ') nextStation();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
@@ -814,6 +889,10 @@ document.querySelectorAll('#touch [data-k]').forEach(b => {
 });
 $('#t-e').onclick = interact;
 $('#t-f').onclick = toggleFoot;
+{ const h = $('#t-h'), on = v => e => { e.preventDefault(); hornTouch = v; h.classList.toggle('on', v); }; h.addEventListener('pointerdown', on(true)); h.addEventListener('pointerup', on(false)); h.addEventListener('pointercancel', on(false)); h.addEventListener('pointerleave', on(false)); }
+$('#b-radio').onclick = nextStation;
+$('#b-snd').onclick = toggleMute; $('#b-snd').textContent = audio.muted ? '🔇' : '🔊';
+$('#view-x').onclick = stopView;
 
 /* ---------- loop ---------- */
 let last = performance.now();
@@ -821,13 +900,19 @@ const mini = $('#mini');
 function loop(now) {
   const dt = Math.min(.12, (now - last) / 1000); last = now;
   crashCool -= dt;
-  if (running && !menuOpen()) {
+  if (running && !menuOpen() && !viewing) {
     const n = Math.ceil(dt / .02);
     for (let i = 0; i < n; i++) { step(dt / n); if (walker.active) stepFoot(dt / n); }
   } else car.v *= .8;
-  player.position.set(car.x, car.y, car.z); player.rotation.y = car.h;
+  {   // tilt the car with the road
+    const fx = -Math.sin(car.h), fz = -Math.cos(car.h), hilly = nature.surfaceY(car.x, car.z) != null;
+    const want = hilly ? Math.atan2(groundAt(car.x + fx * 1.4, car.z + fz * 1.4) - groundAt(car.x - fx * 1.4, car.z - fz * 1.4), 2.8) : 0;
+    carPitch += (clamp(want, -.35, .35) - carPitch) * Math.min(1, dt * 8);
+  }
+  player.position.set(car.x, car.y, car.z); player.rotation.set(carPitch, car.h, 0, 'YXZ');
   player.children.forEach(m => { if (m.name === 'wheel') m.rotation.x -= car.v * dt / player.userData.wr; });
   const ev = train.update(dt);
+  if (ev) sfxAt(v => audio.fx.trainHorn(v), Math.hypot(ev.station.x - focus().x, ev.station.z - focus().z), 260, 1);
   if (ev && ev.alight) {
     const st = ev.alight; Object.assign(walker, { train: false, x: st.x + (Math.random() - .5) * 10, z: st.z, y: .9, h: st.side > 0 ? 0 : Math.PI });
     toast(`🚉 Arrived at ${esc(st.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()))}`, '#1d5fd1'); camInit = false;
@@ -837,7 +922,13 @@ function loop(now) {
   people.update(dt, { x: car.x, z: car.z, h: car.h, v: car.v, len: player.userData.len }, walker.active && !walker.room ? { active: true, x: walker.x, z: walker.z } : null);
   placeAvatar();
   if (!walker.room) updateBuildings(dt);
-  if (running) { updateServices(dt); updateChase(dt); redLights(dt); taxi.update(dt, car, walker.active); }
+  if (running) { updateServices(dt); updateChase(dt); taxi.update(dt, car, walker.active); }
+  nature.update(dt, train, walker.active ? [car, walker] : [car]);
+  if (!walker.room) {
+    const evs = animals.update(dt, car, walker.active && !walker.train ? walker : null);
+    for (const e of evs) sfxAt(e.type === 'bark' ? v => audio.fx.bark(v) : v => audio.fx.meow(v), e.d, 25, .3);
+  }
+  if (running) updateSound(dt);
   if (secret) secret.update(dt, walker);
   world.turbines.forEach((t, i) => t.rotation.z += dt * (.6 + i % 3 * .1));
   updateNight(dt);
@@ -851,8 +942,8 @@ function loop(now) {
 // handy for debugging from the console
 window.city = {
   get world() { return world; }, get parked() { return parked; }, get fuel() { return fuel; }, set fuel(v) { fuel = v; }, get cash() { return cash; }, set cash(v) { cash = v; },
-  get health() { return health; }, set health(v) { health = v; }, get chase() { return chase; }, get people() { return people; }, get traffic() { return traffic; }, get train() { return train; }, get taxi() { return taxi; }, get secret() { return secret; },
-  car, walker, goTo, goToService, teleport, setMode, setNight, openCars, openCafe, getOut, getIn, interact, offence,
+  get health() { return health; }, set health(v) { health = v; }, get chase() { return chase; }, get people() { return people; }, get traffic() { return traffic; }, get train() { return train; }, get taxi() { return taxi; }, get secret() { return secret; }, get nature() { return nature; }, get animals() { return animals; }, get audio() { return audio; }, get viewing() { return viewing; },
+  car, walker, startView, stopView, nextStation, goTo, goToService, teleport, setMode, setNight, openCars, openCafe, getOut, getIn, interact, offence,
   setType: t => { carType = t; buildPlayer(); persist(); }
 };
 boot().catch(e => { console.error(e); status('Something went wrong while building the city: ' + e.message); });

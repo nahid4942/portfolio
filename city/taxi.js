@@ -12,7 +12,8 @@ export function createTaxi(scene, world, hooks) {
 
   const destinations = () => [
     ...world.buildings.map(b => ({ name: b.it.title, where: b.it.sector.name, x: b.doorPoint.x, z: b.doorPoint.z })),
-    ...world.services.map(s => ({ name: s.label, where: 'Service Center', x: s.road.x, z: s.road.z }))
+    ...world.services.map(s => ({ name: s.label, where: 'Service Center', x: s.road.x, z: s.road.z })),
+    ...world.spaces.filter(s => s.view || s.lake).slice(0, 1).concat(world.spaces.filter(s => s.lake).slice(0, 1)).map(s => ({ name: s.view ? 'the Summit Viewpoint' : 'the Lakeside', where: 'the countryside east of town', x: s.x, z: s.z }))
   ];
   // a spot on a sidewalk edge, next to the road
   function curbSpot(nearX, nearZ) {

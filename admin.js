@@ -74,7 +74,7 @@ if(tok())start();
 /* ---------- Secret room (3D city): encrypted in the browser, only the ciphertext is saved ---------- */
 let SEC=null; // {name,from,title,letter,memories,reasons,photos:[dataURL],caps:[],song,hint} while editing
 const shrinkQ=(f,w,q)=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,w/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q))};i.onerror=rej;i.src=URL.createObjectURL(f)});
-const secBlank=()=>({name:'',from:(D.site.name||'').split(' ')[0],title:'',letter:'',memories:'',reasons:'',photos:['','','',''],caps:['','','',''],song:'',hint:''});
+const secBlank=()=>({name:'',from:(D.site.name||'').split(' ')[0],title:'',letter:'',memories:'',reasons:'',photos:['','','',''],caps:['','','',''],song:'',hint:'',cat:''});
 function secKeep(){if(!SEC)return;document.querySelectorAll('#main [data-sk]').forEach(i=>{const k=i.dataset.sk;if(k.startsWith('cap'))SEC.caps[+k.slice(3)]=i.value;else SEC[k]=i.value})}
 function secretView(){
  const intro=`<p class="hint">A hidden room behind a small door with a heart on the side of your HQ building in the <a href="city.html" target="_blank" rel="noopener">3D city</a>. Visitors on foot can find the door, but only the right password opens it. Everything below is encrypted in this browser before it is saved, so the letter and photos can't be read from the site's data. The password itself is never stored anywhere: keep it safe. Passwords are not case-sensitive.</p>`;
@@ -90,6 +90,7 @@ function secretView(){
  ${f('memories','Our story (one per line as Date | Moment)','a','12 Feb 2023 | The day we met\n03 Jun 2023 | First trip together')}
  ${f('reasons','Reasons I love you (one per line, she picks them from a jar)','a','Your laugh\nThe way you…')}
  <label>Photos <span class="hint">up to 4, kept inside the encrypted room</span></label><div class="sec-phs">${ph}</div>
+ ${f('cat','The ginger cat\'s name (she curls up on a cushion in the room)','t','Ginger')}
  ${f('song','Song link (optional, a direct https link to an .mp3)','t','Leave blank for a soft music box tune')}
  <h3 style="margin:22px 0 0;font-size:15px">Lock</h3>
  <div class="two"><div><label for="sec-pw">Password</label><input id="sec-pw" type="password" autocomplete="new-password"></div><div><label for="sec-pw2">Repeat password</label><input id="sec-pw2" type="password" autocomplete="new-password"></div></div>
@@ -104,7 +105,7 @@ async function secClick(id){
  if(id.startsWith('sec-delph')){secKeep();const i=+id.slice(9);SEC.photos[i]='';SEC.caps[i]='';render();return}
  if(id==='sec-save'){secKeep();const pw=$('#sec-pw').value,pw2=$('#sec-pw2').value;
   if(!SEC.name.trim())return toast('Add her name');if(pw.trim().length<4)return toast('Use a password of at least 4 characters');if(pw!==pw2)return toast("Passwords don't match");
-  const payload={name:SEC.name.trim(),from:SEC.from.trim(),title:SEC.title.trim(),letter:SEC.letter,song:SEC.song.trim(),
+  const payload={name:SEC.name.trim(),from:SEC.from.trim(),title:SEC.title.trim(),letter:SEC.letter,song:SEC.song.trim(),cat:(SEC.cat||'').trim(),
    memories:SEC.memories.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]||a[1]).map(a=>[a[0]||'',a.slice(1).join(' | ')]),
    reasons:SEC.reasons.split('\n').map(x=>x.trim()).filter(Boolean),photos:SEC.photos.map((src,i)=>({src,cap:SEC.caps[i]})).filter(p=>p.src)};
   toast('Encrypting…');const blob=await secretSeal(payload,pw,SEC.hint);

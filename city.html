@@ -16,17 +16,19 @@
   <p>Every building is part of the portfolio. Each district is a section, and building height shows its weight: GitHub towers grow with commit count, project towers with their tech stack.
   Pull up to a garage door to open it and switch on the big screen.</p>
   <div id="st-legend" class="legend"></div>
-  <p>You start with $100. Fuel, coffee, repairs and fines cost money: earn more by driving a taxi. Obey the traffic lights, park in garages or marked spaces, and don't hit anyone, or the police will chase you.</p>
-  <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows drive</span><span><kbd>Shift</kbd> boost</span><span><kbd>Space</kbd> handbrake</span><span><kbd>E</kbd> open link</span><span><kbd>C</kbd> camera</span><span><kbd>M</kbd> map</span><span><kbd>V</kbd> change car</span><span><kbd>N</kbd> day / night</span><span><kbd>F</kbd> get out / in</span><span><kbd>T</kbd> taxi jobs</span></div>
+  <p>You start with $100. Fuel, coffee and repairs cost money: earn more by driving a taxi. Turn on the radio, honk at friends, and take the mountain road east of town up to the summit viewpoint. Don't hit anyone, or the police will chase you.</p>
+  <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows drive</span><span><kbd>Shift</kbd> boost</span><span><kbd>Space</kbd> handbrake</span><span><kbd>E</kbd> open link</span><span><kbd>C</kbd> camera</span><span><kbd>M</kbd> map</span><span><kbd>V</kbd> change car</span><span><kbd>N</kbd> day / night</span><span><kbd>F</kbd> get out / in</span><span><kbd>T</kbd> taxi jobs</span><span><kbd>G</kbd> horn</span><span><kbd>Q</kbd> radio</span></div>
   <div class="row"><button id="go" class="btn">Start driving</button><a class="btn ghost" href="index.html">Classic portfolio</a></div>
 </div></div>
 
 <div id="hud" hidden>
   <div id="topbar"><a href="index.html" class="chip" aria-label="Back to portfolio">←<span class="lbl"> Portfolio</span></a><span id="where" class="chip dist">Downtown</span><span id="mode" class="chip">Driver view</span>
     <span id="cash" class="chip cash" title="Your money">$100</span><span id="buff" class="chip buff" hidden></span>
-    <span class="sp"></span><button class="chip" id="b-foot" title="Get out and walk (F)" aria-label="Get out of the car or back in">🚶</button><button class="chip" id="b-taxi" title="Taxi jobs (T)" aria-label="Taxi jobs" hidden>🚕</button><button class="chip" id="b-car" title="Change car (V)" aria-label="Change car">🚗</button><button class="chip" id="b-night" title="Day / night (N)" aria-label="Toggle day and night">🌙</button><button class="chip" id="b-view" title="Camera (C)" aria-label="Switch camera">🎥</button><button class="chip" id="b-map" title="Map (M)" aria-label="City map">🗺</button><button class="chip" id="b-help" title="Help (H)" aria-label="Help">?</button></div>
+    <span class="sp"></span><button class="chip" id="b-foot" title="Get out and walk (F)" aria-label="Get out of the car or back in">🚶</button><button class="chip" id="b-taxi" title="Taxi jobs (T)" aria-label="Taxi jobs" hidden>🚕</button><button class="chip" id="b-radio" title="Radio (Q)" aria-label="Radio: next station">📻</button><button class="chip" id="b-snd" title="Sound on / off" aria-label="Sound on or off">🔊</button><button class="chip" id="b-car" title="Change car (V)" aria-label="Change car">🚗</button><button class="chip" id="b-night" title="Day / night (N)" aria-label="Toggle day and night">🌙</button><button class="chip" id="b-view" title="Camera (C)" aria-label="Switch camera">🎥</button><button class="chip" id="b-map" title="Map (M)" aria-label="City map">🗺</button><button class="chip" id="b-help" title="Help (H)" aria-label="Help">?</button></div>
   <canvas id="mini" width="220" height="220"></canvas>
   <div id="speed"><b id="spd">0</b><span>km/h</span><div id="fuel" class="gauge" title="Fuel"><i></i></div><small id="fuel-t">100%</small><div id="hp" class="gauge" title="Car condition"><i></i></div><small id="hp-t">100%</small></div>
+  <div id="radio" hidden><b id="radio-st"></b><span id="radio-now"></span></div>
+  <div id="view" hidden><b>🔭 Summit viewpoint</b><span>A / D or ← → to look around</span><button id="view-x" class="chip">Leave (E)</button></div>
   <div id="chase" hidden></div>
   <div id="taxi" hidden></div>
   <div id="svc" hidden></div>
@@ -37,7 +39,7 @@
 
 <div id="touch" hidden>
   <div class="l"><button data-k="ArrowLeft" aria-label="Steer left">◀</button><button data-k="ArrowRight" aria-label="Steer right">▶</button></div>
-  <div class="r"><button id="t-f" class="e" aria-label="Get out or in">F</button><button id="t-e" class="e" aria-label="Interact">E</button><button data-k="ArrowDown" aria-label="Brake / reverse">▼</button><button data-k="ArrowUp" class="gas" aria-label="Accelerate">▲</button></div>
+  <div class="r"><button id="t-h" class="e" aria-label="Horn">📯</button><button id="t-f" class="e" aria-label="Get out or in">F</button><button id="t-e" class="e" aria-label="Interact">E</button><button data-k="ArrowDown" aria-label="Brake / reverse">▼</button><button data-k="ArrowUp" class="gas" aria-label="Accelerate">▲</button></div>
 </div>
 
 <div id="bigmap" hidden><div class="card">
@@ -73,8 +75,10 @@
   <li><kbd>F</kbd> gets out of the car and walks: W/S to walk, A/D or drag to turn, Shift to run, <kbd>E</kbd> to interact</li>
   <li>On foot: order at the café counter and sit on the patio, catch the train at a 🚉 station</li>
   <li>In a taxi, <kbd>T</kbd> starts taxi jobs: follow the green beam, stop next to the passenger, drive to the gold beam</li>
-  <li>Red lights have cameras ($30). Parking on the road gets a ticket ($25). Crashes damage the car: repair it at My Garage</li>
-  <li>Hit someone or crash into a car and the police come: escape for 60 seconds or pay the fine</li>
+  <li>Crashes damage the car: repair it at My Garage. Hit someone or crash into a car and the police come: escape for 60 seconds or pay a $10 fine</li>
+  <li><kbd>G</kbd> (or 📯) honks the horn, <kbd>Q</kbd> (or 📻) switches radio stations, 🔊 turns all sound on or off</li>
+  <li>Drive east out of town, over the level crossing and up the mountain road. At the summit, stop and press <kbd>E</kbd> for the view. Lakeside parking is on the way</li>
+  <li>Cats and dogs roam the sidewalks: on foot, walk up and press <kbd>E</kbd> to pet them</li>
   <li><kbd>M</kbd> opens the city map, <kbd>R</kbd> returns to Downtown (or calls a tow truck when wrecked or out of fuel)</li></ul>
   <p class="mut">Click anywhere to close.</p>
 </div></div>
