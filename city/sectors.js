@@ -224,7 +224,8 @@ export function buildSectors(D, X) {
   sectors.push({ id: 'hq', name: 'Downtown', color: PALETTE.hq, style: 'tower', items: hq });
   // Service Center: not portfolio content, but what the car needs (fuel, coffee, a garage to swap cars).
   sectors.push({ id: 'services', name: 'Service Center', color: '#0ea5e9', style: 'shop', service: true, items: [
-    { title: 'Fuel Station', service: 'fuel' }, { title: 'Drive-thru Café', service: 'cafe' }, { title: 'My Garage', service: 'garage' }] });
+    { title: 'Fuel Station', service: 'fuel' }, { title: 'Drive-thru Café', service: 'cafe' }, { title: 'My Garage', service: 'garage' },
+    { title: `${String(S.name || 'My').split(' ')[0]}'s Workspace Café`, service: 'workspace' }] });
 
   let k = 0;
   for (const s of D.order) {

@@ -2,7 +2,7 @@
    Every junction gets four signal heads. Lights cycle east-west / north-south, traffic stops on red,
    and a police car can be sent after the player, routing along the road grid. */
 import * as THREE from 'three';
-import { Batch, M4, box, cyl, col, makeCar, randomCarColor, randomCarType, rng, P, LANE } from './world.js';
+import { Batch, M4, box, cyl, col, makeCar, randomCarColor, randomCarType, rng, P, LANE, BUS_COLORS } from './world.js';
 
 const CYCLE = 22, GREEN = 9, AMBER = 2;   // per axis: 9 s green, 2 s amber, then the other axis (all-red ~ 0 s)
 const STOP = 11;                         // stop line distance from the junction centre (before the crosswalk)
@@ -74,13 +74,15 @@ export function createTraffic(scene, world) {
   const n = Math.min(Math.max(Math.round(lanes.length * 0.9), 8), 30);
   for (let k = 0; k < n; k++) {
     const L = lanes[k % lanes.length], amb = k === 3;
-    const mesh = makeCar(amb ? '#f4f4f4' : randomCarColor(r), { type: amb ? 'sedan' : randomCarType(r), ambulance: amb });
+    const big = r(), type = amb ? 'van' : big < .1 ? 'bus' : big < .18 ? 'truck' : randomCarType(r);
+    const mesh = makeCar(amb ? '#f4f4f4' : type === 'bus' ? BUS_COLORS[Math.floor(r() * BUS_COLORS.length)] : randomCarColor(r), { type, ambulance: amb });
     const min = L.ax === 'x' ? b.x0 : b.z0, max = L.ax === 'x' ? b.x1 : b.z1;
-    const t = { m: mesh, L, pos: min + r() * (max - min), v: 0, cruise: 8 + r() * 6, min, max };
+    const t = { m: mesh, L, pos: min + r() * (max - min), v: 0, cruise: (type === 'bus' || type === 'truck' ? 6 : 8) + r() * 6, min, max, half: mesh.userData.len / 2 };
     mesh.rotation.y = L.ax === 'x' ? (L.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : (L.dir > 0 ? Math.PI : 0);
     scene.add(mesh); cars.push(t);
   }
   const carXZ = t => t.L.ax === 'x' ? [t.pos, t.L.c] : [t.L.c, t.pos];
+  cars.forEach(t => { [t.x, t.z] = carXZ(t); });
 
   /* ---------- police ---------- */
   const cop = { m: makeCar('#f2f2f2', { type: 'sedan', police: true }), x: 0, z: 0, h: 0, v: 0, on: false, leaving: 0 };
@@ -132,9 +134,9 @@ export function createTraffic(scene, world) {
     for (const t of cars) {
       const [x, z] = carXZ(t), fx = t.L.ax === 'x' ? t.L.dir : 0, fz = t.L.ax === 'z' ? t.L.dir : 0;
       let target = t.cruise;
-      const ahead = (ox, oz, reach = 9) => { const dx = ox - x, dz = oz - z, along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx); return along > 0 && along < reach && lat < 2.4; };
+      const ahead = (ox, oz, reach = 6.8 + t.half) => { const dx = ox - x, dz = oz - z, along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx); return along > 0 && along < reach && lat < 2.4; };
       if (others.some(o => ahead(o.x, o.z))) target = 0;
-      else for (const o of cars) if (o !== t && o.L === t.L) { const [ox, oz] = carXZ(o); if (ahead(ox, oz)) { target = 0; break; } }
+      else for (const o of cars) if (o !== t && o.L === t.L) { const [ox, oz] = carXZ(o); if (ahead(ox, oz, 4.6 + t.half + o.half)) { target = 0; break; } }
       if (cop.m.visible && ahead(cop.x, cop.z, 12)) target = 0;
       const stop = lightFor(clock, t.L.ax, t.L.dir, t.pos, t.L.c);
       if (stop < 30) target = Math.min(target, Math.max(0, stop - 1) * .9);

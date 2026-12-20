@@ -16,6 +16,8 @@ export const M4 = (x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, 
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 export const cyl = (rt, rb, h, n = 10) => new THREE.CylinderGeometry(rt, rb, h, n);
+/* farmland south of the railway (farms.js builds it; the forest keeps clear of it) */
+export const farmArea = b => ({ x0: b.x0 + 4, x1: b.x1 - 4, z0: b.z1 + 24, z1: b.z1 + 124 });
 const lighten = (hex, k) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
 
 /* Material cache */
@@ -97,72 +99,138 @@ export const CAR_TYPES = {
   van: { name: 'Camper Van', acc: 9, max: 19, boost: 26, range: 4400, eye: 2.0, desc: 'Slow, but it goes forever.' },
   taxi: { name: 'City Taxi', acc: 13.5, max: 25, boost: 35, range: 3400, eye: 1.46, paint: '#f4c430', desc: 'Yellow, iconic, reliable.' }
 };
+/* Rounded low-poly vehicles: side profiles extruded across the width with a soft bevel.
+   Profiles are [x, y, cornerRadius] with x along the length (+x = front) and y up. */
+const roundShape = pts => {
+  const s = new THREE.Shape(), n = pts.length;
+  pts.forEach((p, i) => {
+    const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], r = p[2] || 0;
+    const da = Math.hypot(a[0] - p[0], a[1] - p[1]), db = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    const ra = Math.min(r, da / 2) / da, rb = Math.min(r, db / 2) / db;
+    const p1 = [p[0] + (a[0] - p[0]) * ra, p[1] + (a[1] - p[1]) * ra], p2 = [p[0] + (b[0] - p[0]) * rb, p[1] + (b[1] - p[1]) * rb];
+    i ? s.lineTo(...p1) : s.moveTo(...p1); s.quadraticCurveTo(p[0], p[1], ...p2);
+  });
+  return s;
+};
+const GEO = {};
+const extrude = (key, pts, w, bev = .07) => GEO[key] || (GEO[key] = (() => {
+  const g = new THREE.ExtrudeGeometry(roundShape(pts), { depth: w - 2 * bev, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 2, curveSegments: 5 });
+  g.translate(0, 0, -(w - 2 * bev) / 2); g.rotateY(Math.PI / 2);   // profile x (front) -> world -z
+  return g;
+})());
+const rbox = (w, h, d, r = .05) => GEO['rb' + [w, h, d, r]] || (GEO['rb' + [w, h, d, r]] = extrudeBox(w, h, d, r));
+function extrudeBox(w, h, d, r) {   // a box with rounded vertical edges, centred
+  const g = new THREE.ExtrudeGeometry(roundShape([[-w / 2, -d / 2, r], [w / 2, -d / 2, r], [w / 2, d / 2, r], [-w / 2, d / 2, r]]), { depth: h, bevelEnabled: false, curveSegments: 3 });
+  g.rotateX(-Math.PI / 2); g.translate(0, -h / 2, 0); return g;
+}
+
+/* Body plans. low = painted body, gh = greenhouse (glass), pil = pillar positions along x, lights = [y, front x, rear x]. */
+const BODIES = {
+  sedan: { len: 4.5, w: 1.84, wr: .37, wx: .8, wz: 1.42, light: .74,
+    low: [[-2.25, .32, .12], [2.25, .32, .12], [2.28, .7, .22], [2.0, .86, .3], [1.05, .98, .2], [-1.5, 1.0, .2], [-2.24, .9, .2]],
+    gh: [[1.08, .96, .04], [.3, 1.48, .14], [-.9, 1.48, .14], [-1.62, .98, .04]], pil: [-.3] },
+  sports: { len: 4.5, w: 1.92, wr: .36, wx: .84, wz: 1.45, light: .6,
+    low: [[-2.25, .28, .1], [2.25, .28, .1], [2.3, .52, .22], [1.7, .74, .35], [.75, .86, .2], [-1.6, .9, .2], [-2.25, .82, .16]],
+    gh: [[.8, .84, .04], [-.05, 1.24, .2], [-.8, 1.22, .2], [-1.7, .88, .04]], pil: [] },
+  suv: { len: 4.7, w: 1.98, wr: .46, wx: .84, wz: 1.52, light: .98,
+    low: [[-2.35, .44, .12], [2.35, .44, .12], [2.38, .96, .25], [2.05, 1.14, .3], [1.3, 1.22, .12], [-2.35, 1.24, .16]],
+    gh: [[1.34, 1.2, .04], [.82, 1.92, .14], [-2.12, 1.94, .14], [-2.32, 1.22, .04]], pil: [.1, -1.1] },
+  pickup: { len: 5.2, w: 1.98, wr: .45, wx: .84, wz: 1.65, light: .94,
+    low: [[-2.6, .44, .1], [2.6, .44, .1], [2.63, .94, .25], [2.25, 1.14, .3], [1.45, 1.22, .12], [-2.6, 1.22, .1]],
+    gh: [[1.48, 1.2, .04], [.92, 1.9, .14], [-.4, 1.9, .14], [-.5, 1.2, .04]], pil: [] },
+  van: { len: 5.0, w: 2.0, wr: .42, wx: .86, wz: 1.75, light: .9, tall: true,
+    low: [[-2.5, .4, .12], [2.5, .4, .12], [2.55, 1.02, .25], [2.2, 1.24, .25], [1.4, 2.32, .4], [-2.5, 2.36, .25]],
+    gh: [[2.12, 1.42, .03], [1.62, 2.08, .06], [-2.36, 2.08, .06], [-2.36, 1.42, .03]], pil: [.7, -.4, -1.5] },
+  bus: { len: 10.6, w: 2.5, wr: .52, wx: 1.04, wz: 3.7, light: .95, tall: true,
+    low: [[-5.3, .45, .15], [5.3, .45, .15], [5.32, 2.9, .3], [-5.3, 2.92, .3]],
+    gh: [[5.36, 1.35, .03], [5.36, 2.5, .05], [-5.36, 2.5, .05], [-5.36, 1.35, .03]], pil: [3.9, 2.4, .9, -.6, -2.1, -3.6] },
+  truck: { len: 7.0, w: 2.3, wr: .5, wx: .94, wz: 2.5, light: 1.0, tall: true,
+    low: [[1.4, .48, .1], [3.5, .48, .1], [3.52, 1.22, .2], [3.3, 2.55, .25], [1.4, 2.6, .15]],
+    gh: [[3.5, 1.55, .03], [3.36, 2.32, .06], [2.4, 2.32, .06], [2.4, 1.55, .03]], pil: [] }
+};
+BODIES.taxi = BODIES.sedan;
+
 export function makeCar(color, opt = {}) {
-  const type = opt.type || (opt.taxi ? 'taxi' : 'sedan');
-  const g = new THREE.Group(), paint = col(type === 'taxi' ? '#f4c430' : color, { roughness: .45, metalness: .1 });
-  const glass = col('#26303c', { roughness: .15, metalness: .4 }), grey = col('#9aa0a6'), dark = col('#2a2d33');
-  const add = (geo, mat, x, y, z, name) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (name) m.name = name; m.castShadow = true; g.add(m); return m; };
+  const type = opt.type || (opt.taxi ? 'taxi' : 'sedan'), B = BODIES[type] || BODIES.sedan;
+  const paintHex = type === 'taxi' ? '#f4c430' : color;
+  const g = new THREE.Group(), paint = col(paintHex, { roughness: .4, metalness: .15 });
+  const glass = std('glass', { color: '#3a5570', roughness: .1, metalness: .45 }), chrome = col('#c9ced4', { roughness: .3, metalness: .6 });
+  const dark = col('#24272c'), trim = col('#3a3f46'), white = col('#f4f4f2', { roughness: .5 });
   const hl = std('hl', { color: '#fff7d6', emissive: '#fff1b8', emissiveIntensity: .6 }), tl = std('tl', { color: '#c81e1e', emissive: '#c81e1e', emissiveIntensity: .4 });
-  let wr = .38, wz = 1.38, wx = .92, len = 4.3, lightY = .72;
-  if (type === 'sports') {
-    wr = .36; len = 4.4; lightY = .6;
-    add(box(1.98, .5, 4.4), paint, 0, .5, 0);
-    add(box(1.9, .14, 1.6), paint, 0, .8, -1.35);
-    add(box(1.6, .46, 1.7), glass, 0, .98, .35, 'cabin');
-    add(box(1.5, .08, 1.2), paint, 0, 1.24, .45, 'roof');
-    add(box(1.86, .08, .4), dark, 0, 1.05, 2.05); for (const s of [-1, 1]) add(box(.08, .3, .1), dark, s * .7, .88, 2.05);
-    add(box(2.02, .2, .3), dark, 0, .3, -2.2); add(box(2.02, .2, .26), dark, 0, .3, 2.2);
-  } else if (type === 'suv') {
-    wr = .46; wz = 1.5; wx = .96; len = 4.6; lightY = .95;
-    add(box(2.02, .86, 4.6), paint, 0, .86, 0);
-    add(box(1.96, .22, 1.2), paint, 0, 1.38, -1.65);
-    add(box(1.9, .72, 2.8), glass, 0, 1.64, .45, 'cabin');
-    add(box(1.86, .12, 2.6), paint, 0, 2.05, .5, 'roof');
-    for (const s of [-1, 1]) add(box(.08, .08, 2.4), grey, s * .8, 2.15, .5);
-    add(box(2.06, .3, .24), dark, 0, .5, -2.32); add(box(2.06, .3, .24), dark, 0, .5, 2.32);
-  } else if (type === 'pickup') {
-    wr = .44; wz = 1.55; wx = .95; len = 5; lightY = .9;
-    add(box(2, .8, 5), paint, 0, .8, 0);
-    add(box(1.96, .2, 1.3), paint, 0, 1.3, -1.85);
-    add(box(1.9, .7, 1.7), glass, 0, 1.55, -.45, 'cabin');
-    add(box(1.86, .12, 1.6), paint, 0, 1.94, -.45, 'roof');
-    add(box(1.84, .05, 2.1), dark, 0, 1.22, 1.35);
-    for (const s of [-1, 1]) add(box(.1, .42, 2.2), paint, s * .95, 1.42, 1.35);
-    add(box(2, .42, .1), paint, 0, 1.42, 2.45);
-    add(box(2.04, .3, .24), grey, 0, .45, -2.55); add(box(2.04, .3, .24), grey, 0, .45, 2.55);
-  } else if (type === 'van') {
-    wr = .42; wz = 1.6; wx = .94; len = 4.9; lightY = .85;
-    add(box(2.02, 1.9, 4.2), paint, 0, 1.35, .3);
-    add(box(2.0, .7, .9), paint, 0, .8, -2.0);
-    add(box(2.04, .62, 3.2), glass, 0, 1.75, .35, 'cabin');
-    add(box(1.9, .16, 3.8), col('#f2f2f2'), 0, 2.38, .3, 'roof');
-    add(box(1.96, .5, .3), glass, 0, 1.75, -1.75, 'cabin');
-    add(box(2.06, .3, .22), grey, 0, .45, -2.45); add(box(2.06, .3, .22), grey, 0, .45, 2.45);
-  } else {   // sedan / taxi
-    add(box(1.9, .62, 4.3), paint, 0, .58, 0);
-    add(box(1.86, .2, 1.35), paint, 0, .98, -1.45);
-    add(box(1.86, .18, .8), paint, 0, .97, 1.7);
-    add(box(1.72, .6, 2.1), glass, 0, 1.18, .15, 'cabin');
-    add(box(1.66, .1, 1.7), paint, 0, 1.52, .2, 'roof');
-    add(box(1.96, .26, .22), grey, 0, .36, -2.17); add(box(1.96, .26, .22), grey, 0, .36, 2.17);
-    if (type === 'taxi') add(box(.6, .22, .3), col('#ffffff', { emissive: '#fff4c2', emissiveIntensity: .3 }), 0, 1.68, .2);
+  const amber = std('amber', { color: '#ffb02e', emissive: '#ff9a00', emissiveIntensity: .3 });
+  const add = (geo, mat, x, y, z, name) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (name) m.name = name; m.castShadow = true; g.add(m); return m; };
+  const { len, w, wr, wx, wz, light } = B, front = -len / 2, rear = len / 2;
+
+  // body, glass, roof and pillars
+  if (type === 'truck') {
+    add(extrude('truck-cab', B.low, w), paint, 0, 0, 0);
+    add(rbox(w + .04, 2.6, 4.7, .08), white, 0, 1.95, 1.1);                     // cargo box
+    add(box(w - .1, .28, 4.9), dark, 0, .62, 1.05);                              // chassis
+    add(box(w + .06, .05, 4.72), trim, 0, 3.27, 1.1);
+  } else add(extrude(type + '-low', B.low, w), paint, 0, 0, 0);
+  add(extrude(type + '-gh', B.gh, w - (B.tall ? -.03 : .14), .04), glass, 0, 0, 0, 'cabin');
+  const top = B.gh[1][1], gx0 = B.gh[1][0], gx1 = B.gh[2][0];
+  if (!B.tall) add(extrude(type + '-roof', [[gx0 + .04, top - .05, .1], [gx1 - .04, top - .05, .1], [gx1 - .02, top + .05, .08], [gx0 + .02, top + .05, .08]], w - .1, .03), paint, 0, 0, 0, 'roof');
+  const belt = B.gh[0][1], ph = top - belt;
+  for (const px of B.pil) add(box(w - (B.tall ? -.06 : .1), ph, .14), paint, 0, belt + ph / 2, -px, 'roof');
+  if (type !== 'truck') add(box(w + .02, .05, len * .8), trim, 0, belt - .02, 0);    // belt-line trim
+
+  // bumpers, grille, lights, mirrors
+  const by = B.low[0][1] + .14;
+  add(rbox(w + .04, .24, .28, .1), type === 'sports' ? dark : trim, 0, by, front + .06);
+  add(rbox(w + .04, .24, .28, .1), type === 'sports' ? dark : trim, 0, by, rear - .06);
+  if (type !== 'sports') add(box(w * .5, .2, .05), dark, 0, light - .02, front - .03);
+  [-1, 1].forEach(s => {
+    add(rbox(.42, .14, .08, .04), hl, s * (w / 2 - .32), light, front - .02);
+    add(rbox(.36, .16, .08, .04), tl, s * (w / 2 - .26), light + (B.tall ? .3 : 0), rear + .02);
+    add(box(.12, .08, .06), amber, s * (w / 2 - .07), light - .1, front - .01);
+    if (type !== 'bus' && type !== 'truck') add(rbox(.1, .12, .2, .04), paint, s * (w / 2 + .05), belt + .1, -B.gh[0][0] + .18, 'roof');
+  });
+
+  // type details
+  if (type === 'taxi') {
+    add(rbox(.62, .22, .32, .06), std('taxisign', { color: '#ffffff', emissive: '#fff4c2', emissiveIntensity: .35 }), 0, top + .17, .3);
+    const ck = col('#1f2329');
+    for (let k = 0; k < 10; k++) for (const s of [-1, 1]) add(box(.02, .09, .18), k % 2 ? ck : col('#ffffff'), s * (w / 2 + .01), .78 + (k % 2 ? .0 : .0), -1.6 + k * .36);
   }
-  [-.62, .62].forEach(x => { add(box(.42, .16, .06), hl, x, lightY, -len / 2 - .02); add(box(.42, .16, .06), tl, x, lightY, len / 2 + .02); });
-  const wg = cyl(wr, wr, .3, 12); wg.rotateZ(Math.PI / 2);
-  const wm = col('#1b1d20'), hub = col('#c7ccd1'), hg = cyl(wr * .52, wr * .52, .32, 8); hg.rotateZ(Math.PI / 2);
-  [[-wx, -wz], [wx, -wz], [-wx, wz], [wx, wz]].forEach(([x, z]) => { add(wg, wm, x, wr, z, 'wheel'); add(hg, hub, x, wr, z); });
+  if (type === 'suv') { for (const s of [-1, 1]) add(box(.07, .07, 2.6), chrome, s * .78, top + .08, .65, 'roof'); add(new THREE.CylinderGeometry(.4, .4, .24, 14).rotateX(Math.PI / 2), dark, 0, .98, rear + .14); }
+  if (type === 'pickup') {   // open bed behind the cab
+    add(box(w - .24, .04, 2.1), dark, 0, 1.24, 1.5);
+    for (const s of [-1, 1]) add(box(.1, .36, 2.2), paint, s * (w / 2 - .02), 1.42, 1.5);
+    add(box(w, .36, .1), paint, 0, 1.42, 2.56);
+  }
+  if (type === 'sports') { add(box(w - .2, .05, .34), dark, 0, 1.04, rear - .25); for (const s of [-1, 1]) add(box(.06, .14, .1), dark, s * .7, .94, rear - .25); }
+  if (type === 'van') add(box(w + .03, .12, len * .82), col(opt.ambulance ? '#d62828' : lighten(paintHex, .35)), 0, 1.15, .1);
+  if (type === 'bus') {
+    add(box(w + .03, .3, len - .3), col('#1f2329'), 0, 2.62, 0);                       // destination band
+    add(box(1.1, 1.9, .06), glass, w / 2 + .02 - .02, 1.4, -3.2); add(box(1.1, 1.9, .06), glass, w / 2 + .02 - .02, 1.4, 1.2);
+    add(box(1.6, .3, .06), std('busled', { color: '#111', emissive: '#ff9f1a', emissiveIntensity: .8 }), 0, 2.66, front - .02);
+  }
   if (opt.police) {
-    add(box(1.92, .5, 1.6), col('#1f2329'), 0, .62, -1.3); add(box(1.92, .5, 1.3), col('#1f2329'), 0, .62, 1.5);
-    add(box(1.4, .1, .3), dark, 0, 1.6, .2);
+    for (const z of [-.95, .55]) for (const s of [-1, 1]) add(box(.03, .42, 1.25), col('#1f2329'), s * (w / 2 + .06), .62, z);
+    add(box(1.3, .08, .34), dark, 0, top + .1, .2);
     const red = new THREE.MeshStandardMaterial({ color: '#ff2a2a', emissive: '#ff2a2a', emissiveIntensity: 1 }), blue = new THREE.MeshStandardMaterial({ color: '#2a5bff', emissive: '#2a5bff', emissiveIntensity: 1 });
-    add(box(.6, .18, .3), red, -.36, 1.72, .2, 'pr'); add(box(.6, .18, .3), blue, .36, 1.72, .2, 'pb');
+    add(rbox(.56, .16, .3, .06), red, -.34, top + .22, .2, 'pr'); add(rbox(.56, .16, .3, .06), blue, .34, top + .22, .2, 'pb');
   }
-  if (opt.ambulance) { add(box(1.95, 1.5, 2.6), col('#f4f4f4'), 0, 1.45, .8); add(box(.8, .2, .3), std('siren', { color: '#e11', emissive: '#f22', emissiveIntensity: .8 }), 0, 2.3, -.4); }
+  if (opt.ambulance) { add(box(.6, .2, .3), std('siren', { color: '#e11', emissive: '#f22', emissiveIntensity: .8 }), 0, 2.5, -1.2); for (const s of [-1, 1]) { add(box(.04, .56, .18), col('#d62828'), s * (w / 2 + .04), 1.72, .4); add(box(.04, .18, .56), col('#d62828'), s * (w / 2 + .04), 1.72, .4); } }
+
+  // wheels: tyre with a hub and spokes as children, so they spin together
+  const tw = type === 'bus' || type === 'truck' ? .34 : .26;
+  const wg = GEO['w' + wr + tw] || (GEO['w' + wr + tw] = cyl(wr, wr, tw, 16).rotateZ(Math.PI / 2));
+  const hg = GEO['h' + wr] || (GEO['h' + wr] = cyl(wr * .58, wr * .58, tw + .02, 12).rotateZ(Math.PI / 2));
+  const sg = GEO['s' + wr] || (GEO['s' + wr] = box(tw + .04, wr * .9, .08));
+  const tyre = col('#1b1d20', { roughness: .9 }), hub = type === 'sports' ? chrome : col('#b8bec5', { roughness: .4, metalness: .4 });
+  const axles = type === 'truck' ? [-2.6, 1.8, 2.9] : [-wz, wz];
+  for (const z of axles) for (const s of [-1, 1]) {
+    const t = add(wg, tyre, s * wx, wr, z, 'wheel');
+    for (const [geo, mat, rx] of [[hg, hub, 0], [sg, dark, 0], [sg, dark, Math.PI / 2]]) { const m = new THREE.Mesh(geo, mat); m.rotation.x = rx; t.add(m); }
+  }
   g.userData = { type, len, wr };
   return g;
 }
 export const randomCarColor = r => CAR_COLORS[Math.floor(r() * CAR_COLORS.length)];
-export const randomCarType = r => { const x = r(); return x < .5 ? 'sedan' : x < .62 ? 'taxi' : x < .76 ? 'suv' : x < .86 ? 'pickup' : x < .94 ? 'van' : 'sports'; };
+export const randomCarType = r => { const x = r(); return x < .44 ? 'sedan' : x < .56 ? 'taxi' : x < .7 ? 'suv' : x < .8 ? 'pickup' : x < .9 ? 'van' : 'sports'; };
+export const BUS_COLORS = ['#f4b324', '#d93a2b', '#f2f2f2', '#2f6fd6'];
 
 /* Drive-thru café menu: each drink gives a temporary buff. */
 export const DRINKS = [
@@ -555,6 +623,8 @@ export function buildWorld(scene, sectors, opts = {}) {
       obBox(lot, -8.8, -5.4, -6, -3.85);
       const win = toWorld(lot, 1.9, -9), ctr = toWorld(lot, -7.4, -3.1), bar = toWorld(lot, -7.4, -4.85), entry = toWorld(lot, -4.6, 8.5), mid = toWorld(lot, -4.6, -2.3);
       services.push({ type: 'cafe', x: win.x, z: win.z, icon, road, heading, label: 'Drive-thru café', counter: { x: ctr.x, z: ctr.z, h: lot.ry }, barista: { x: bar.x, z: bar.z, h: lot.ry + Math.PI }, entry, mid, chairs });
+    } else if (kind === 'workspace') {   // built by workspace.js, which needs the lot
+      services.push({ type: 'workspace', lot, icon, road, heading, label: it.title });
     } else if (kind === 'garage') {
       const conc = col('#b9bbbe'), blue = col('#1d5fd1');
       for (const lv of [3.4, 6.8]) {
@@ -647,6 +717,7 @@ export function buildWorld(scene, sectors, opts = {}) {
     if (x > sx0 - 14 && x < sx1 + 14 && z > sz0 - 14 && z < sz1 + 14) continue;
     if (z < sz0 - 20 && z > sz0 - 60) continue;          // keep the turbine strip open
     if (NP && NP.keepOut(x, z)) continue;                // countryside roads, lakes, the viewpoint
+    { const F = farmArea({ x0: sx0, z0: sz0, x1: sx1, z1: sz1 }); if (x > F.x0 - 6 && x < F.x1 + 6 && z > F.z0 - 6 && z < F.z1 + 6) continue; }
     trees.push([x, z, 1 + fr() * .9]);
   }
   const turbines = [];
