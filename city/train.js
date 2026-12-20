@@ -1,5 +1,5 @@
-/* Railway: a loop around the city with two stations. The train stops at each platform;
-   on foot you can board it (E) and ride to the other station. */
+/* Railway: a loop around the city with four stations. The train stops at each platform;
+   on foot you can buy a ticket (E) to any other station and ride there. */
 import * as THREE from 'three';
 import { Batch, M4, box, cyl, col, std } from './world.js';
 import * as T from './textures.js';
@@ -36,7 +36,7 @@ export function createTrain(scene, world) {
   sleepers.receiveShadow = true; root.add(sleepers);
 
   const stations = [];
-  const station = (name, side) => {   // side +1 = south (z1), -1 = north (z0)
+  const station = (name, side, xc) => {   // side +1 = south (z1), -1 = north (z0); xc = platform centre
     const tz = side > 0 ? z1 : z0, edge = side > 0 ? b.z1 : b.z0;
     const pz0 = edge + side * 1.2, pz1 = tz - side * 2.05, pzm = (pz0 + pz1) / 2, depth = Math.abs(pz1 - pz0);
     S.add(conc, box(56, .9, depth), M4(xc, .45, pzm));
@@ -64,7 +64,10 @@ export function createTrain(scene, world) {
     stations.push({ name, side, s, x: xc, z: pzm, plat: { x0: xc - 28, x1: xc + 28, z0: Math.min(pz0, pz1), z1: Math.max(pz0, pz1) }, park: { x0: cx0, x1: cx1, z0: cz0, z1: cz1 }, spaces, door: { x: xc, z: pz1 - side * .8 } });
     world.spaces.push(...spaces.map(p => ({ ...p, station: name })));
   };
-  station('CENTRAL STATION', 1); station('NORTH STATION', -1);
+  // two per side, on the straight runs between the corner curves
+  const xa = x0 + CR + 40, xb = x1 - CR - 64;
+  station('CENTRAL STATION', 1, xb); station('FARMLAND STATION', 1, xa); station('NORTH STATION', -1, xb); station('PARKSIDE STATION', -1, xa);
+  stations.sort((p, q) => p.s - q.s);
   S.build(root);
 
   /* ---------- the train ---------- */
@@ -84,7 +87,7 @@ export function createTrain(scene, world) {
   const TRAIN = CARS * (CAR_LEN + GAP);
   // the front of the train is at s; car k centre at s - k*(len+gap) - len/2 - (loco nose)
   const stopAt = st => st.s + TRAIN / 2;            // front position that centres the train on the platform
-  let s = stopAt(stations[0]) - 140, v = CRUISE, dwell = 0, nextSt = 0, riding = false, rideFrom = null;
+  let s = stopAt(stations[0]) - 140, v = CRUISE, dwell = 0, nextSt = 0, riding = false, rideTo = null;
   const placeCars = () => cars.forEach((g, k) => {
     const c = s - k * (CAR_LEN + GAP) - CAR_LEN / 2, a = at(c + CAR_LEN * .4), bb = at(c - CAR_LEN * .4);
     g.position.set((a.x + bb.x) / 2, 0, (a.z + bb.z) / 2); g.rotation.y = Math.atan2(-(a.x - bb.x), -(a.z - bb.z));
@@ -101,7 +104,7 @@ export function createTrain(scene, world) {
       else v = Math.min(CRUISE, v + ACC * dt);
       const step = Math.min(v * dt, d);
       s += step;
-      if (d - step < .05) { dwell = DWELL; v = 0; ev = { type: 'arrive', station: stations[nextSt] }; if (riding && stations[nextSt] !== rideFrom) { riding = false; ev.alight = stations[nextSt]; } }
+      if (d - step < .05) { dwell = DWELL; v = 0; ev = { type: 'arrive', station: stations[nextSt] }; if (riding && stations[nextSt] === rideTo) { riding = false; ev.alight = rideTo; } }
     }
     placeCars();
     return ev;
@@ -117,7 +120,10 @@ export function createTrain(scene, world) {
     footArea: (x, z) => !!stationAt(x, z) || stations.some(st => x > st.park.x0 && x < st.park.x1 && z > st.park.z0 && z < st.park.z1),
     carArea: (x, z) => stations.some(st => x > st.park.x0 + 1.2 && x < st.park.x1 - 1.2 && (st.side > 0 ? z > b.z1 - 3 && z < st.park.z1 - 1 : z < b.z0 + 3 && z > st.park.z0 + 1)),
     canBoard: (x, z) => { const st = stationAt(x, z); return !!st && dwell > 1.5 && stations[nextSt] === st && Math.abs(z - st.door.z) < 3.2; },
-    board: () => { riding = true; rideFrom = stations[nextSt]; dwell = Math.min(dwell, 3); },
+    board: dest => { riding = true; rideTo = dest; dwell = Math.min(dwell, 3); },
+    get rideTo() { return rideTo; },
+    /* stops from the station the train is at (or heading to) until dest */
+    stopsTo: dest => ((stations.indexOf(dest) - nextSt) % stations.length + stations.length) % stations.length,
     /* camera: window seat in the second coach, looking out towards the city */
     camPose(cam, dtk) {
       const g = cars[1], fwd = new THREE.Vector3(-Math.sin(g.rotation.y), 0, -Math.cos(g.rotation.y));

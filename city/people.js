@@ -3,6 +3,7 @@
    They jump out of the way of the car and shout at the driver. A car that hits one knocks them down. */
 import * as THREE from 'three';
 import { rng } from './world.js';
+import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import * as T from './textures.js';
 
 const CURB = 0.18;
@@ -32,20 +33,49 @@ export function talkAbout(it, r = Math.random) {
   return L;
 }
 
+/* Body parts shared by the instanced crowd and single people. Each geometry hangs from its joint:
+   legs from the hip (y .86), arms from the shoulder (y 1.44), hair and face from the neck (y 1.64). */
+const SHOES = ['#1f1f1f', '#3b2416', '#f2f2f2', '#7c2d12', '#334155'];
+const BAGS = ['#16a34a', '#db2777', '#f08a24', '#5b3a29', '#1f2329', '#2f6fd6'];
+const HAIR_STYLES = ['short', 'short', 'short', 'long', 'pony', 'bun'];
+const mergeBoxes = list => mergeGeometries(list.map(([w, h, d, x, y, z, rx = 0]) => new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z)));
+let PG;
+export function personGeos() {
+  if (PG) return PG;
+  const cap = [[.36, .12, .35, 0, .25, 0], [.36, .2, .08, 0, .1, .15], [.36, .07, .07, 0, .17, -.15]];
+  PG = {
+    torso: mergeBoxes([[.46, .56, .27, 0, -.02, 0], [.3, .06, .29, 0, .27, 0]]), hips: new THREE.BoxGeometry(.44, .2, .26),
+    leg: new THREE.BoxGeometry(.17, .74, .19).translate(0, -.37, 0), shoe: new THREE.BoxGeometry(.19, .11, .29).translate(0, -.79, -.04),
+    arm: new THREE.BoxGeometry(.13, .6, .14).translate(0, -.3, 0), hand: new THREE.BoxGeometry(.11, .12, .12).translate(0, -.66, 0),
+    head: new THREE.BoxGeometry(.32, .34, .31).translate(0, .04, 0),
+    face: mergeBoxes([[.05, .065, .02, -.075, .07, -.16], [.05, .065, .02, .075, .07, -.16], [.09, .022, .02, 0, -.04, -.16]]),
+    hair: {
+      short: mergeBoxes(cap),
+      long: mergeBoxes([...cap, [.37, .5, .1, 0, -.03, .16], [.05, .38, .26, -.18, .03, .02], [.05, .38, .26, .18, .03, .02]]),
+      pony: mergeBoxes([...cap, [.11, .34, .11, 0, -.04, .24, .35]]),
+      bun: mergeBoxes([...cap, [.17, .15, .17, 0, .36, .06]])
+    },
+    skirt: new THREE.CylinderGeometry(.21, .32, .4, 4).rotateY(Math.PI / 4).translate(0, -.14, 0),
+    bag: mergeBoxes([[.26, .3, .1, 0, -.86, 0], [.02, .14, .02, -.08, -.66, 0], [.02, .14, .02, .08, -.66, 0]])
+  };
+  return PG;
+}
+
 /* A single person as a normal mesh group: the player on foot, taxi passengers. */
 export function makePerson(o = {}) {
-  const g = new THREE.Group(), m = c => new THREE.MeshStandardMaterial({ color: c, roughness: .85 });
-  const part = (geo, mat, x, y, z, name) => { const p = new THREE.Mesh(geo, mat); p.position.set(x, y, z); p.castShadow = true; if (name) p.name = name; g.add(p); return p; };
-  const shirt = m(o.shirt || '#2f6fd6'), pants = m(o.pants || '#1e3a5f'), skin = m(o.skin || '#e0ac85'), hair = m(o.hair || '#2a1b12');
-  part(new THREE.BoxGeometry(.46, .6, .27), shirt, 0, 1.17, 0);
-  part(new THREE.BoxGeometry(.44, .2, .25), pants, 0, .82, 0);
+  const G = personGeos(), g = new THREE.Group(), m = c => new THREE.MeshStandardMaterial({ color: c, roughness: .85 });
+  const part = (geo, mat, x, y, z, name, parent = g) => { const p = new THREE.Mesh(geo, mat); p.position.set(x, y, z); p.castShadow = true; if (name) p.name = name; parent.add(p); return p; };
+  const shirt = m(o.shirt || '#2f6fd6'), pants = m(o.pants || '#1e3a5f'), skin = m(o.skin || '#e0ac85'), hair = m(o.hair || '#2a1b12'), shoes = m(o.shoes || '#1f1f1f');
+  part(G.torso, shirt, 0, 1.17, 0);
+  part(G.hips, o.skirt ? m(o.skirtColor || o.pants) : pants, 0, .82, 0);
+  if (o.skirt) part(G.skirt, m(o.pants), 0, .82, 0);
   for (const s of [-1, 1]) {
-    part(new THREE.BoxGeometry(.17, .8, .19).translate(0, -.4, 0), pants, s * .12, .86, 0, s < 0 ? 'legL' : 'legR');
-    part(new THREE.BoxGeometry(.12, .62, .13).translate(0, -.31, 0), shirt, s * .3, 1.44, 0, s < 0 ? 'armL' : 'armR');
+    const leg = part(G.leg, o.skirt ? skin : pants, s * .12, .86, 0, s < 0 ? 'legL' : 'legR'); part(G.shoe, shoes, 0, 0, 0, null, leg);
+    const arm = part(G.arm, shirt, s * .3, 1.44, 0, s < 0 ? 'armL' : 'armR'); part(G.hand, skin, 0, 0, 0, null, arm);
   }
-  part(new THREE.BoxGeometry(.3, .32, .3), skin, 0, 1.64, 0, 'head');
-  part(new THREE.BoxGeometry(.33, .12, .33), hair, 0, 1.83, 0);
-  if (o.long) part(new THREE.BoxGeometry(.33, .36, .1), hair, 0, 1.62, .15);
+  const head = part(G.head, skin, 0, 1.64, 0, 'head');
+  part(G.face, m('#1f2329'), 0, 0, 0, null, head);
+  part(G.hair[o.style || (o.long ? 'long' : 'short')], hair, 0, 0, 0, null, head);
   return g;
 }
 export function animatePerson(g, phase, amp, extra = {}) {
@@ -66,10 +96,15 @@ export function createPeople(scene, world, hooks = {}) {
     const pts = [[-HS, -HS, 1, 0], [HS, -HS, 0, 1], [HS, HS, -1, 0], [-HS, HS, 0, -1]][k];
     return { x: b.x + pts[0] + pts[2] * t, z: b.z + pts[1] + pts[3] * t, dx: pts[2], dz: pts[3] };
   };
-  const looks = () => ({ shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), long: r() < .4 });
+  const looks = () => {
+    const style = pick(HAIR_STYLES), old = r() < .1;
+    return { shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKIN), hair: old ? '#c8c8c8' : pick(HAIR), style, skirt: style !== 'short' && r() < .45,
+      shoes: pick(SHOES), bag: r() < .28 ? pick(BAGS) : null, kid: r() < .1 };
+  };
+  const fixLook = p => { if (!['walk', 'chat', 'phone'].includes(p.kind)) p.kid = false; if (['worker', 'barista', 'cafe', 'jog'].includes(p.kind)) p.bag = null; };
   const person = o => {
     const p = { ...looks(), h: 0, y: CURB, phase: r() * 6, ox: 0, oz: 0, jump: 0, scared: 0, t: r() * 10, dead: 0, cup: false, said: 0, speaking: 0, ...o };
-    people.push(p); return p;
+    fixLook(p); people.push(p); return p;
   };
 
   const blocks = world.blocks;
@@ -127,25 +162,28 @@ export function createPeople(scene, world, hooks = {}) {
   }
 
   /* instanced body parts */
-  const N = people.length, mat = () => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .85 });
+  const N = people.length, mat = () => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .85 }), G = personGeos();
   const geo = {
-    torso: new THREE.BoxGeometry(.46, .6, .27), hips: new THREE.BoxGeometry(.44, .2, .25),
-    leg: new THREE.BoxGeometry(.17, .8, .19).translate(0, -.4, 0), arm: new THREE.BoxGeometry(.12, .62, .13).translate(0, -.31, 0),
-    head: new THREE.BoxGeometry(.3, .32, .3), hair: new THREE.BoxGeometry(.33, .12, .33), hairBack: new THREE.BoxGeometry(.33, .36, .1),
     cup: new THREE.CylinderGeometry(.055, .045, .15, 8),
     dogBody: new THREE.BoxGeometry(.28, .28, .62), dogHead: new THREE.BoxGeometry(.22, .22, .26), dogLeg: new THREE.BoxGeometry(.07, .26, .07).translate(0, -.13, 0)
   };
   const im = (g, n, m = mat()) => { const x = new THREE.InstancedMesh(g, m, Math.max(1, n)); x.castShadow = true; x.frustumCulled = false; x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(x); return x; };
   const M = {
-    torso: im(geo.torso, N), hips: im(geo.hips, N), legs: im(geo.leg, N * 2), arms: im(geo.arm, N * 2), head: im(geo.head, N), hair: im(geo.hair, N), hairBack: im(geo.hairBack, N),
+    torso: im(G.torso, N), hips: im(G.hips, N), legs: im(G.leg, N * 2), shoes: im(G.shoe, N * 2), arms: im(G.arm, N * 2), hands: im(G.hand, N * 2),
+    head: im(G.head, N), face: im(G.face, N, new THREE.MeshStandardMaterial({ color: '#1f2329', roughness: .6 })), skirt: im(G.skirt, N), bag: im(G.bag, N),
+    hair_short: im(G.hair.short, N), hair_long: im(G.hair.long, N), hair_pony: im(G.hair.pony, N), hair_bun: im(G.hair.bun, N),
     cup: im(geo.cup, N, new THREE.MeshStandardMaterial({ color: '#f5f1ea', roughness: .6 })),
     dogBody: im(geo.dogBody, dogs.length), dogHead: im(geo.dogHead, dogs.length), dogLegs: im(geo.dogLeg, dogs.length * 4)
   };
   const c = new THREE.Color();
   const paint = (p, i) => {
-    M.torso.setColorAt(i, c.set(p.shirt)); M.hips.setColorAt(i, c.set(p.pants)); M.head.setColorAt(i, c.set(p.skin));
-    M.hair.setColorAt(i, c.set(p.hair)); M.hairBack.setColorAt(i, c.set(p.hair));
-    for (const s of [0, 1]) { M.legs.setColorAt(i * 2 + s, c.set(p.pants)); M.arms.setColorAt(i * 2 + s, c.set(p.shirt)); }
+    M.torso.setColorAt(i, c.set(p.shirt)); M.hips.setColorAt(i, c.set(p.pants)); M.head.setColorAt(i, c.set(p.skin)); M.skirt.setColorAt(i, c.set(p.pants));
+    for (const st of ['short', 'long', 'pony', 'bun']) M['hair_' + st].setColorAt(i, c.set(p.hair));
+    M.bag.setColorAt(i, c.set(p.bag || '#000'));
+    for (const s of [0, 1]) {
+      M.legs.setColorAt(i * 2 + s, c.set(p.skirt ? p.skin : p.pants)); M.arms.setColorAt(i * 2 + s, c.set(p.shirt));
+      M.hands.setColorAt(i * 2 + s, c.set(p.skin)); M.shoes.setColorAt(i * 2 + s, c.set(p.shoes));
+    }
   };
   people.forEach(paint);
   dogs.forEach((p, i) => { M.dogBody.setColorAt(i, c.set(p.dog.color)); M.dogHead.setColorAt(i, c.set(p.dog.color)); for (let k = 0; k < 4; k++) M.dogLegs.setColorAt(i * 4 + k, c.set(p.dog.color)); });
@@ -175,6 +213,16 @@ export function createPeople(scene, world, hooks = {}) {
     return false;
   };
   const freeChair = () => chairs.find(ch => !ch.taken);
+  const pose = (p, i, legL, legR, armL, armR, headRx) => {
+    put(M.torso, i, 0, 1.17, 0); put(M.hips, i, 0, .82, 0); put(M.skirt, i, 0, .82, 0, 0, 0, p.skirt ? 1 : 0);
+    put(M.legs, i * 2, -.12, .86, 0, legL); put(M.legs, i * 2 + 1, .12, .86, 0, legR);
+    put(M.shoes, i * 2, -.12, .86, 0, legL); put(M.shoes, i * 2 + 1, .12, .86, 0, legR);
+    put(M.arms, i * 2, -.3, 1.44, 0, armL); put(M.arms, i * 2 + 1, .3, 1.44, 0, armR);
+    put(M.hands, i * 2, -.3, 1.44, 0, armL); put(M.hands, i * 2 + 1, .3, 1.44, 0, armR);
+    put(M.bag, i, -.3, 1.44, 0, armL * .3, 0, p.bag ? 1 : 0);
+    put(M.head, i, 0, 1.64, 0, headRx); put(M.face, i, 0, 1.64, 0, headRx);
+    for (const st of ['short', 'long', 'pony', 'bun']) put(M['hair_' + st], i, 0, 1.64, 0, headRx, 0, p.style === st ? 1 : 0);
+  };
 
   /* knocked down: lies on the ground for a while, then a different person takes their place */
   function knockDown(p, speed) {
@@ -184,7 +232,7 @@ export function createPeople(scene, world, hooks = {}) {
     hooks.onHit && hooks.onHit(p, speed);
   }
   function respawn(p, i) {
-    Object.assign(p, looks(), { dead: 0, ox: 0, oz: 0 }); if (p.uniform) p.shirt = p.uniform;
+    Object.assign(p, looks(), { dead: 0, ox: 0, oz: 0 }); if (p.uniform) p.shirt = p.uniform; fixLook(p);
     if (p.b) p.s = r() * PER;
     if (p.kind === 'cafe') { p.st = 'away'; p.wait = 6; }
     paint(p, i); colorsDirty();
@@ -201,10 +249,8 @@ export function createPeople(scene, world, hooks = {}) {
         if (p.dead <= 0) respawn(p, i);
         else {   // lying flat on the ground
           B.makeRotationY(p.h).setPosition(p.x + p.ox, (p.seat ? p.seat - .45 : CURB) + .14, p.z + p.oz); LY.makeRotationX(-Math.PI / 2); B.multiply(LY);
-          put(M.torso, i, 0, 1.17, 0); put(M.hips, i, 0, .82, 0);
-          put(M.legs, i * 2, -.14, .86, 0, .15); put(M.legs, i * 2 + 1, .14, .86, 0, -.1);
-          put(M.arms, i * 2, -.34, 1.44, 0, 2.6); put(M.arms, i * 2 + 1, .34, 1.44, 0, .6);
-          put(M.head, i, 0, 1.64, 0); put(M.hair, i, 0, 1.83, 0); put(M.hairBack, i, 0, 1.62, .15, 0, 0, p.long ? 1 : 0); put(M.cup, i, 0, -9, 0, 0, 0, 0);
+          if (p.kid) B.scale(sc.setScalar(.62));
+          pose(p, i, .15, -.1, 2.6, .6, 0); put(M.cup, i, 0, -9, 0, 0, 0, 0);
           return;
         }
       }
@@ -273,12 +319,8 @@ export function createPeople(scene, world, hooks = {}) {
       const back = Math.min(1, dt * .8); p.ox -= p.ox * back; p.oz -= p.oz * back;
 
       const by = hidden ? -50 : (sit ? p.seat - .72 : CURB) + bob + jy;
-      B.makeRotationY(p.h).setPosition(p.x + p.ox, by, p.z + p.oz);
-      put(M.torso, i, 0, 1.17, 0); put(M.hips, i, 0, .82, 0);
-      put(M.legs, i * 2, -.12, .86, 0, legL); put(M.legs, i * 2 + 1, .12, .86, 0, legR);
-      put(M.arms, i * 2, -.3, 1.44, 0, armL); put(M.arms, i * 2 + 1, .3, 1.44, 0, armR);
-      put(M.head, i, 0, 1.64, 0, headRx); put(M.hair, i, 0, 1.83, 0, headRx);
-      put(M.hairBack, i, 0, 1.62, .15, headRx, 0, p.long ? 1 : 0);
+      B.makeRotationY(p.h).setPosition(p.x + p.ox, by, p.z + p.oz); if (p.kid) B.scale(sc.setScalar(.62));
+      pose(p, i, legL, legR, armL, armR, headRx);
       // coffee cup in the right hand (follows the arm swing)
       if (p.cup) put(M.cup, i, .3, 1.44 - Math.cos(armR) * .62, -Math.sin(armR) * .62, 0, 0, 1); else put(M.cup, i, 0, -9, 0, 0, 0, 0);
     });
