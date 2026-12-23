@@ -148,12 +148,12 @@ export function createNature(scene, world) {
     p.position.set(bn.x, bn.y - .72, bn.z); p.rotation.y = bn.ry + Math.PI; root.add(p); animatePerson(p, 0, 0, { armL: .5, armR: .5 }); p.getObjectByName('legL').rotation.x = p.getObjectByName('legR').rotation.x = 1.5; tourists.push({ g: p, kind: 'sit' }); }
 
   /* ---------- lakes: water, shore, reeds, ducks, a pier and a boat ---------- */
-  const water = new THREE.MeshStandardMaterial({ color: '#3f8fd2', roughness: .12, metalness: .25, transparent: true, opacity: .93, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const water = new THREE.MeshStandardMaterial({ color: '#1f7fd1', roughness: .35, metalness: 0, transparent: true, opacity: .93, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const sand = new THREE.MeshStandardMaterial({ color: '#d9c79a', roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const reeds = [], pads = [];
   for (const l of lakes) {
-    const shape = pad => { const s = new THREE.Shape(); for (let k = 0; k <= 64; k++) { const a = k / 64 * Math.PI * 2, d = l.edge(a) + pad; s[k ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d); } return s; };
-    const mk = (pad, mat, y) => { const g = new THREE.ShapeGeometry(shape(pad), 1); g.rotateX(Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(l.x, y, l.z); m.receiveShadow = true; root.add(m); return m; };
+    const shape = pad => { const s = new THREE.Shape(); for (let k = 0; k <= 64; k++) { const a = k / 64 * Math.PI * 2, d = l.edge(a) + pad; s[k ? 'lineTo' : 'moveTo'](Math.cos(a) * d, -Math.sin(a) * d); } return s; };
+    const mk = (pad, mat, y) => { const g = new THREE.ShapeGeometry(shape(pad), 1); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(l.x, y, l.z); m.receiveShadow = true; root.add(m); return m; };
     mk(2.6, sand, .03); l.mesh = mk(0, water, .07);
     for (let k = 0; k < 70; k++) { const a = r() * Math.PI * 2, d = l.edge(a) + (r() - .3) * 1.6; reeds.push([l.x + Math.cos(a) * d, l.z + Math.sin(a) * d, .7 + r() * .9]); }
     for (let k = 0; k < 14; k++) { const a = r() * Math.PI * 2, d = l.edge(a) * (.55 + r() * .35); pads.push([l.x + Math.cos(a) * d, l.z + Math.sin(a) * d]); }
@@ -236,7 +236,7 @@ export function createNature(scene, world) {
     for (let i = 0; i < fp.count; i++) { const x0 = flagBase[i * 3]; fp.setZ(i, Math.sin(x0 * 2.6 - clock * 5) * .18 * (x0 + 1.1) / 2.2); }
     fp.needsUpdate = true;
     const ph = tourists[0]; if (ph) animatePerson(ph.g, 0, 0, { armL: 2.4 + Math.sin(clock * .5) * .05, armR: 2.4 });
-    water.color.setHSL(.57, .55, .53 + Math.sin(clock * .6) * .015);
+    water.color.setHSL(.575, .75, .42 + Math.sin(clock * .6) * .015);
   }
 
   const blocked = (x, z) => gateT > .4 && Math.abs(x - railX) < 6.6 && Math.abs(z - zRoad) < W + 1;

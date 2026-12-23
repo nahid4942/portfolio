@@ -72,7 +72,7 @@ export class Obstacles {
 
 /* ---------- layout ---------- */
 export function layout(sectors) {
-  const need = sectors.map(s => Math.max(1, Math.ceil(s.items.length / 4)));
+  const need = sectors.map(s => s.blocks || Math.max(1, Math.ceil(s.items.length / 4)));
   const total = need.reduce((a, b) => a + b, 0);
   const W = Math.max(3, Math.ceil(Math.sqrt(total * 1.6)), ...need.map(n => Math.min(n, 4)));
   let x = 0, y = 0, shelf = 0;
@@ -299,7 +299,7 @@ export function buildWorld(scene, sectors, opts = {}) {
   const roofGrey = col('#a8acb1'), slate = col('#4a5160'), roofMat = col('#4a5160', { flatShading: true }), asphalt = col('#3d4046', { roughness: .95 }), sidewalk = col('#d8d8d3'), grass = col('#79c043');
   const lineMat = col('#f4f4f4', { roughness: .7 }), glassMat = std('glassW', { color: '#7aa7d6', roughness: .15, metalness: .3, emissive: '#ffcf7a', emissiveIntensity: 0 });
   const bayWall = col('#c3c6ca'), bayFloor = col('#9a9c9f'), warmLit = std('warmLit', { color: '#ffe2ad', emissive: '#ffd089', emissiveIntensity: .25 });
-  const benches = [], services = [], emptyLots = [], signMats = [], spaces = [];
+  const places = [], benches = [], services = [], emptyLots = [], signMats = [], spaces = [];
   const garageMat = std('garage', { map: T.garageTex(), roughness: .6 });
   const interior = new THREE.MeshBasicMaterial({ color: '#15171b' }), warm = new THREE.MeshBasicMaterial({ color: '#ffd89a' });
   const helipad = std('helipad', { map: T.helipadTex(), roughness: .8 }), solar = std('solar', { map: T.solarTex(), roughness: .3, metalness: .4 });
@@ -355,12 +355,14 @@ export function buildWorld(scene, sectors, opts = {}) {
   const lotTrees = (lot, r, n) => { for (let k = 0; k < n; k++) { const side = r() < .5 ? -1 : 1, w = toWorld(lot, side * (9.4 + r() * .6), -12 + r() * 14); T_.push([w.x, w.z, .8 + r() * .5]); } };
 
   sectors.forEach((sec, k) => {
-    const r = L.rects[k]; let n = 0;
+    const r = L.rects[k]; let n = 0, plots = 1;
     for (let j = r.j0; j < r.j0 + r.h; j++) for (let i = r.i0; i < r.i0 + r.w; i++) {
       const cx = i * P, cz = j * P; slab(cx, cz);
+      if (sec.reserve && n >= sec.items.length) { places.push({ kind: 'plot', cx, cz, n: ++plots }); continue; }
       for (const [a, b] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
         const lot = lotPlace(cx, cz, a, b), it = sec.items[n++];
-        if (it && it.service) serviceLot(it.service, lot, it);
+        if (it && it.place) places.push({ kind: it.place, lot, title: it.title });
+        else if (it && it.service) serviceLot(it.service, lot, it);
         else if (it) buildings.push(building(it, lot));
         else emptyLots.push(lot);
       }
@@ -754,5 +756,5 @@ export function buildWorld(scene, sectors, opts = {}) {
   const onSlab = (x, z) => { const b = blockAt(x, z); if (!b) return false; return Math.abs(x - b.i * P) < HALF && Math.abs(z - b.j * P) < HALF; };
   const night = { facades: Object.values(mFacade), glass: glassMat, lamp: lampMat, warm: warmLit, signs: signMats, hl: std('hl', { color: '#fff7d6', emissive: '#fff1b8', emissiveIntensity: .6 }), tl: std('tl', { color: '#c81e1e', emissive: '#c81e1e', emissiveIntensity: .4 }) };
   const blocks = []; for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) blocks.push({ x: i * P, z: j * P, sector: cells[j * GW + i] });
-  return { root, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night, spaces, HALF, ROAD, nature: NP };
+  return { root, places, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night, spaces, HALF, ROAD, nature: NP };
 }
