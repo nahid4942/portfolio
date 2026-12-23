@@ -70,18 +70,19 @@ const DESIGN = {
   burgers: { wall: '#f6f4ef', trim: '#d62828', floor: '#e9d8bd', accent: '#d62828', sign: 'BURGERS' },
   // hx = half width, z1 = front wall: the two halls of block 2 each take half a block
   bpgo: { wall: '#f4efe4', trim: '#d9822b', floor: '#c9a06c', accent: '#d9822b', sign: 'BACKPACKERGO', hx: 18, z1: 5 },
-  studio: { wall: '#dfe8ee', trim: '#2b3650', floor: '#9fb0c0', accent: '#2f6f9f', sign: 'ANALYTICS STUDIO', hx: 18, z1: 5 }
+  studio: { wall: '#dfe8ee', trim: '#2b3650', floor: '#9fb0c0', accent: '#2f6f9f', sign: 'ANALYTICS STUDIO', hx: 18, z1: 5 },
+  // Market Street: up = total height of the block above the walk-in ground floor
+  hospital: { wall: '#f4f4f2', trim: '#9aa7b4', floor: '#dfe8ee', accent: '#1d6fd1', sign: '✚ HOSPITAL', up: 10, icon: '🏥' },
+  bank: { wall: '#f4f4f2', trim: '#8a7a4a', floor: '#d9d2c0', accent: '#d9a300', sign: 'BANK', hx: 7, up: 9, icon: '🏦' },
+  market: { wall: '#e9ece6', trim: '#2b2f36', floor: '#cfd3d8', accent: '#d62828', sign: 'SUPER MARKET', up: 6, icon: '🛒' },
+  barber: { wall: '#e7ddd0', trim: '#3a2f2a', floor: '#8a6a4a', accent: '#111827', sign: 'BARBER SHOP', hx: 5.5, up: 4.4, icon: '💈' },
+  police: { wall: '#eef1f6', trim: '#1d4ed8', floor: '#aeb8c6', accent: '#1d4ed8', sign: 'POLICE', hx: 7, up: 6.5, icon: '👮' }
 };
 
 /* Exterior-only landmarks: [width, height, depth, wall, roof trim, sign, sign colour] */
 const LANDMARK = {
-  hospital: [16, 10, 11, '#f4f4f2', '#c9ced4', '✚ HOSPITAL', '#1d6fd1'],
-  bank: [14, 9, 10, '#f4f4f2', '#dfe3e8', 'BANK', '#d9a300'],
-  market: [16, 6, 11, '#2b2f36', '#4a5160', 'FOOD MARKET', '#d62828'],
   hotel: [13, 14, 10, '#f3ead8', '#7a5236', 'HOTEL', '#4a2c1a'],
-  barber: [10, 4.2, 8, '#3a2f2a', '#efe6d8', 'BARBER SHOP', '#111827'],
-  flowers: [9, 4.4, 8, '#fbfaf7', '#2f8fbf', 'FLOWERS', '#2f8fbf'],
-  police: [12, 6.5, 9, '#f4f4f2', '#1d4ed8', 'POLICE', '#1d4ed8']
+  flowers: [9, 4.4, 8, '#fbfaf7', '#2f8fbf', 'FLOWERS', '#2f8fbf']
 };
 
 export function createPlaces(scene, world) {
@@ -122,12 +123,8 @@ export function createPlaces(scene, world) {
     add(col(trim), box(w * .8, .18, 1.2), 0, GRASS + 2.9, -.45);
     sign(grp, text, sc, Math.min(w * .75, 9), 0, GRASS + (h > 5 ? h - .5 : h + 1), -.85);
     roofUnits(add, w, top + .5, zc - 1);
-    if (kind === 'hospital') { add(std('helipad', { map: T.helipadTex() }), new THREE.CylinderGeometry(3, 3, .08, 28), 0, top + .56, zc + 1.6); add(white, box(5, .3, 3.4), 0, GRASS + 3.2, .5); for (const s of [-1, 1]) add(white, cyl(.12, .12, 3.2, 8), s * 2.2, GRASS + 1.6, 2); }
-    if (kind === 'bank') { for (const x of [-4.5, -2.2, 2.2, 4.5]) add(white, cyl(.3, .34, 3, 10), x, GRASS + 1.5, -.3); add(white, box(10.5, .5, 1.6), 0, GRASS + 3.25, -.45); }
     if (kind === 'hotel') for (let y = 5.4; y < h - 1; y += 2.8) add(col('#7a5236'), box(w * .9, .12, .8), 0, GRASS + y, -.65);
-    if (kind === 'barber') for (let i = 0; i < 6; i++) add(col(['#d62828', '#ffffff', '#1d4ed8'][i % 3]), cyl(.18, .18, .35, 8), w / 2 - .5, GRASS + .9 + i * .35, -.7);
     if (kind === 'flowers') { add(std('pl-aw', { map: T.awningTex('#2f8fbf') }), box(w, .12, 1.6), 0, GRASS + 3.1, -.3, 0, .35); for (let i = 0; i < 8; i++) { const x = -3.8 + i * 1.08; if (Math.abs(x) < 1) continue; add(col('#c2603a'), box(.5, .4, .5), x, GRASS + .2, 0); add(col(['#ec4899', '#f4c430', '#e8483b', '#8b5cf6'][i % 4]), new THREE.IcosahedronGeometry(.34, 0), x, GRASS + .65, 0); } }
-    if (kind === 'police') { add(col('#e11d48', { emissive: '#e11d48' }), box(.9, .3, .4), -.5, top + .65, -1.6); add(col('#2563eb', { emissive: '#2563eb' }), box(.9, .3, .4), .5, top + .65, -1.6); }
     k.solid(-w / 2, -1 - d, w / 2, -.9);
     const hw = Math.min(w / 2, 8);
     garage(k, lot, text, hw, -1, col(wall), col(trim));
@@ -156,9 +153,10 @@ export function createPlaces(scene, world) {
     const D = DESIGN[kind], k = kit(lot), { add, grp, W } = k;
     const wall = col(D.wall), trim = col(D.trim), accent = col(D.accent);
     const obs = [], solid = (x0, z0, x1, z1) => obs.push({ x0, z0, x1, z1 });
-    const hx = D.hx || 8, z1 = D.z1 ?? -1, depth = z1 - Z0, mz = (Z0 + z1) / 2, hall = !!D.hx;
+    const hx = D.hx || 8, z1 = D.z1 ?? -1, depth = z1 - Z0, mz = (Z0 + z1) / 2, hall = D.z1 != null;
     const room = { kind, title, hx, z1, z0: Z0, ...k, obs, agents: [], lounge: [], icon: W(0, -6), counter: null };
     rooms.push(room);
+    room.icon.emoji = D.icon;
 
     add(col('#c9c9c4'), box(2 * hx + (hall ? 2 : 4), .05, depth + (hall ? 2 : 8)), 0, GRASS + .02, hall ? mz : -3);
     add(col(D.floor), box(2 * hx, .08, depth), 0, F0 - .04, mz);
@@ -176,7 +174,7 @@ export function createPlaces(scene, world) {
     add(std('pl-ceil', { color: '#e8e8e4', emissive: '#e8e8e4', emissiveIntensity: .35 }), box(2 * hx - .3, .02, depth - .3), 0, H - .06, mz);
     const px = Math.floor((hx - 2) / 4.5) * 4.5;
     for (let x = -px; x <= px; x += 4.5) for (let z = Z0 + 3; z < z1 - 2; z += 5) add(panel, box(1.8, .04, .7), x, H - .09, z);
-    sign(grp, D.sign, D.accent, hall ? 10 : 7, 0, H + .75, z1 + .25);
+    sign(grp, D.sign, D.accent, hall ? 10 : Math.min(7, hx * 1.3), 0, H + .75, z1 + .25);
     add(accent, box(3, .1, 1.3), 0, 3.15, z1 + .65, 0, .2);
     for (const s of [-1, 1]) { const x = s * (hx - 1.2), z = z1 + (hall ? .55 : 1.4); add(col('#c2603a'), box(.7, .55, .7), x, GRASS + .27, z); add(green, new THREE.IcosahedronGeometry(.55, 0), x, GRASS + 1, z); const p = W(x, z); world.obstacles.circle(p.x, p.z, .5); }
 
@@ -309,6 +307,73 @@ export function createPlaces(scene, world) {
         add(glass, box(16, 1.6, 7), 0, by + .8, -5); add(trim, box(16.4, .25, 7.4), 0, by + 1.7, -5);
         [1.4, 2.6, 2, 3.8, 4.6].forEach((v, i) => add(col(['#2f6f9f', '#4d8a4a', '#f6b73c', '#b5443a', '#2f6f9f'][i]), box(1.6, v, 1.6), -5 + i * 2.5, by + 1.8 + v / 2, -5));
       }
+    } else if (D.up) {
+      /* the storeys above keep the landmark's old outline */
+      const top = Math.max(D.up, H + .4), over = top - H - .25;
+      if (over > .5) {
+        add(wall, box(2 * hx, over, depth), 0, H + .25 + over / 2, mz);
+        for (let y = H + 1.4; y < top - 1.4; y += 2.4) for (let x = -hx + 1.6; x <= hx - 1.5; x += 2.4) add(glass, box(1.4, 1.4, .12), x, y, z1 + .02);
+      }
+      add(trim, box(2 * hx + .4, .4, depth + .4), 0, top + .2, mz);
+      roofUnits(add, 2 * hx - 2, top + .4, mz - 2);
+      const staff = (x, z, dx, dz, shirt, i) => { const g = person({ shirt, pants: '#2b2f36', skin: ['#e0ac85', '#c68863', '#f1c7a6'][i % 3], hair: ['#2a1b12', '#8b3a1a', '#111111'][i % 3], style: i % 2 ? 'long' : 'short' }, x, F0, z, dx, dz); folks.push({ g, t: i * 2 }); };
+      const seated = (x, z, dx, dz, i) => { const ch = chair(x, z, dx, dz), g = person({ shirt: LOOKS[i % 4][0], skin: LOOKS[i % 4][1], hair: LOOKS[i % 4][2], style: LOOKS[i % 4][3], pants: '#3b5b8c' }, x, F0 + .48 - .72, z, dx, dz); animatePerson(g, 0, 0, { armL: .4, armR: .5 }); sitLegs(g); ch.taken = g; };
+      const block = (mat, x, y, z, w, h, d) => { add(mat, box(w, h, d), x, y, z); solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2); };
+      const board = (text, x, y, c = D.accent, w = 3.4) => sign(grp, text, c, w, x, y, Z0 + .2);
+      if (kind === 'hospital') {
+        for (const [i, x] of [-5.6, -2, 1.6, 5.2].entries()) {   // ward beds along the back wall
+          block(white, x, F0 + .55, -10.3, 1.5, .3, 2.6); add(grey, box(1.4, .5, 2.4), x, F0 + .25, -10.3); add(col('#9fd0e8'), box(1.52, .08, 1.7), x, F0 + .74, -9.9); add(white, box(.9, .16, .5), x, F0 + .78, -11.3);
+          if (i % 2 === 0) add(col(['#e0ac85', '#c68863'][i / 2]), new THREE.IcosahedronGeometry(.22, 1), x, F0 + .95, -11.25);
+          add(col('#9fd0e8'), box(.08, 1.8, 2.2), x + 1.5, F0 + 1.1, -10.6);
+          add(dark, box(.06, 1.6, .06), x - .95, F0 + .8, -11.2); add(screen, box(.4, .3, .05), x - .95, F0 + 1.7, -11.15);
+        }
+        staff(-3.8, -8.4, 0, -1, '#ffffff', 0); staff(3.4, -8.4, 0, -1, '#7fc4b8', 1);
+        for (let i = 0; i < 3; i++) seated(3 + i * 1.5, -3.2, 0, -1, i);
+        add(col('#e11d48'), box(1.4, .4, .06), 0, 2.6, Z0 + .18); add(col('#e11d48'), box(.4, 1.4, .06), 0, 2.6, Z0 + .18);
+        board('EMERGENCY WARD', -4.6, 3);
+        add(std('helipad', { map: T.helipadTex() }), new THREE.CylinderGeometry(2.6, 2.6, .08, 28), 0, top + .46, mz + 2);
+        add(white, box(5, .3, 2), 0, 3.3, z1 + 1.2);
+      } else if (kind === 'bank') {
+        block(col('#8a5a36'), 1.6, F0 + .55, -8.4, 7.6, 1.1, .8); add(white, box(7.8, .08, 1), 1.6, F0 + 1.14, -8.4); add(clear, box(7.6, 1.1, .06), 1.6, F0 + 1.75, -8.2);
+        for (const [i, x] of [-.8, 1.8, 4.4].entries()) { add(screen, box(.6, .4, .05), x, F0 + 1.5, -8.65); staff(x, -9.4, 0, 1, '#2b3650', i); }
+        add(grey, cyl(1.3, 1.3, .3, 24), -4.8, 1.7, Z0 + .3, 0, Math.PI / 2); add(col('#d9a300'), cyl(.35, .35, .12, 10), -4.8, 1.7, Z0 + .5, 0, Math.PI / 2);
+        for (const x of [-1.2, 1.2, 3.6]) { add(col('#d9a300'), cyl(.07, .12, 1, 8), x, F0 + .5, -6.4); add(col('#b91c1c'), box(2.4, .07, .07), x + 1.2, F0 + .92, -6.4); }
+        for (let i = 0; i < 3; i++) seated(2.6 + i * 1.3, -2.6, -1, 0, i + 1);
+        board('CASH & LOANS', 1.6, 3, '#d9a300', 4);
+        room.teller = W(1.6, -7.2);
+        for (const x of [-4.8, -2.4, 2.4, 4.8]) { add(white, cyl(.28, .32, H, 10), x, H / 2, z1 + .7); const q = W(x, z1 + .7); world.obstacles.circle(q.x, q.z, .35); }
+      } else if (kind === 'market') {
+        for (const x of [-5, -1.4, 2.2]) {   // aisles of shelves stocked on both sides
+          block(wood, x, F0 + .9, -8.3, .5, 1.8, 4.6);
+          for (const s of [-1, 1]) for (let row = 0; row < 3; row++) for (let i = 0; i < 9; i++) add(col(['#e8483b', '#2f6fd6', '#f4c430', '#3fa34d', '#f08a24', '#8b5cf6'][(row * 2 + i + (s > 0 ? 3 : 0)) % 6]), box(.3, .34, .38), x + s * .42, F0 + .35 + row * .6, -10.3 + i * .5);
+        }
+        for (const [i, c] of ['#e8483b', '#f08a24', '#3fa34d', '#f4c430'].entries()) { const z = -10.4 + i * 1.5; block(wood, 7, F0 + .4, z, 1.3, .8, 1.2); for (let k = 0; k < 9; k++) add(col(c), new THREE.IcosahedronGeometry(.17, 0), 6.65 + (k % 3) * .35, F0 + .92, z - .35 + (k / 3 | 0) * .35); }
+        block(col('#2b2f36'), 4.6, F0 + .5, -4, 2.8, 1, .9); add(grey, box(1.5, .06, .6), 4, F0 + 1.04, -4); add(screen, box(.5, .4, .08), 5.4, F0 + 1.3, -4);
+        staff(5, -5, 0, 1, '#d62828', 1); staff(3.6, -2.8, 0, -1, '#3fa34d', 0); staff(-3.2, -8.5, -1, 0, '#8b5cf6', 2); staff(.4, -6.6, 1, 0, '#f08a24', 1);
+        board('FRESH · GROCERY · DAILY', 0, 3, '#15803d', 6);
+      } else if (kind === 'barber') {
+        for (const [i, z] of [-10, -7.6, -5.2].entries()) {   // three chairs facing the mirrors
+          add(dark, box(.08, 1.7, 1.5), -hx + .2, F0 + 1.75, z); add(col('#bfe3f5', { metalness: .4, roughness: .1 }), box(.05, 1.5, 1.3), -hx + .25, F0 + 1.75, z);
+          add(wood, box(.5, .08, 1.5), -hx + .45, F0 + .9, z); add(col('#e8483b'), cyl(.07, .07, .22, 8), -hx + .45, F0 + 1.05, z + .4);
+          add(col('#b91c1c'), box(.8, .2, .8), -3, F0 + .55, z); add(grey, cyl(.2, .35, .5, 10), -3, F0 + .25, z); add(col('#b91c1c'), box(.18, 1, .8), -2.6, F0 + 1.05, z); solid(-3.5, z - .45, -2.5, z + .45);
+          if (i !== 1) { const g = person({ shirt: '#e8e8e8', pants: '#3b5b8c', skin: '#e0ac85', hair: '#3a2417', style: 'short' }, -3, F0 - .1, z, -1, 0); sitLegs(g); }
+          staff(-1.8, z, -1, 0, '#111827', i);
+        }
+        for (let i = 0; i < 3; i++) seated(4.6, -9.6 + i * 1.6, -1, 0, i);
+        for (let i = 0; i < 6; i++) add(col(['#d62828', '#ffffff', '#1d4ed8'][i % 3]), cyl(.18, .18, .35, 8), hx + .2, .9 + i * .35, z1 + .25);
+        board('CUTS · SHAVES', 0, 3, '#6b4226');
+      } else {   // police station
+        for (const x of [1.6, 3, 4.4, 5.8]) add(dark, cyl(.06, .06, 2.8, 6), x, F0 + 1.4, -9);
+        for (let i = 0; i < 16; i++) add(dark, cyl(.04, .04, 2.8, 6), 1.6 + i * .28, F0 + 1.4, -9);
+        add(dark, box(4.4, .1, .1), 3.7, F0 + 2.8, -9); solid(1.5, -9.15, 5.9, -8.85);
+        block(grey, 5.6, F0 + .3, -11, 2, .6, .8);
+        for (const [i, x] of [-4.8, -1.6].entries()) { block(wood, x, F0 + .75, -9.4, 2.2, .08, .9); for (const s of [-1, 1]) add(dark, box(.06, .74, .8), x + s, F0 + .37, -9.4); add(screen, box(.8, .5, .05), x, F0 + 1.2, -9.6); staff(x, -10.4, 0, 1, '#1e3a8a', i); }
+        add(col('#c9a06c'), box(2.6, 1.5, .06), -3.4, 2.2, Z0 + .17); for (let i = 0; i < 6; i++) add(white, box(.55, .6, .03), -4.3 + (i % 3) * .9, 2.55 - (i / 3 | 0) * .7, Z0 + .21);
+        staff(3.6, -5.5, -1, 0, '#1e3a8a', 2);
+        for (let i = 0; i < 2; i++) seated(4.6 + i * 1.3, -2.8, 0, -1, i + 2);
+        board('HOLDING CELL', 3.7, 3.4);
+        add(col('#e11d48', { emissive: '#e11d48' }), box(.9, .3, .4), -.5, top + .55, z1 - .6); add(col('#2563eb', { emissive: '#2563eb' }), box(.9, .3, .4), .5, top + .55, z1 - .6);
+      }
     } else {   // burger restaurant
       add(trim, box(16.8, .5, 11.6), 0, roof + .25, -6.5); roofUnits(add, 14, roof + .5, -9);
       const by = roof + .5; add(col('#d9913f'), cyl(2.1, 1.9, .7, 16), 0, by + .35, -4); add(col('#5a3220'), cyl(2.25, 2.25, .55, 16), 0, by + .95, -4); add(col('#f4c430'), box(3.4, .14, 3.4), 0, by + 1.28, -4, .4); add(green, cyl(2.35, 2.35, .2, 9), 0, by + 1.45, -4); add(col('#e7a04a'), new THREE.SphereGeometry(2.1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0, by + 1.55, -4);
@@ -325,7 +390,7 @@ export function createPlaces(scene, world) {
       }
       room.counter = W(0, -8.4);
     }
-    if (!hall && kind !== 'burgers') for (const s of [-1, 1]) coffeeTable(s * 5.4, -3);
+    if (!hall && AGENTS[kind]) for (const s of [-1, 1]) coffeeTable(s * 5.4, -3);
     if (kind !== 'burgers') {   // reception, just inside the door
       const x = hall ? -2.6 : -2.8, z = hall ? 3.4 : -3.2;
       add(col('#8a5a36'), box(1.8, 1, .6), x, F0 + .5, z); add(white, box(2, .07, .75), x, F0 + 1.03, z); add(accent, box(1.8, .12, .05), x, F0 + .7, z + .32);
@@ -375,6 +440,7 @@ export function createPlaces(scene, world) {
     footY: (x, z) => roomAt(x, z) ? F0 : null,
     chairNear: (x, z) => chairs.find(ch => !ch.taken && Math.hypot(ch.x - x, ch.z - z) < 1.4),
     agentNear: (x, z) => agents.find(a => Math.hypot(a.x - x, a.z - z) < 1.9 && roomAt(a.x, a.z) === roomAt(x, z)),
+    tellerNear: (x, z) => rooms.some(r => r.teller && Math.hypot(r.teller.x - x, r.teller.z - z) < 1.7),
     counterNear: (x, z) => rooms.some(r => r.counter && Math.hypot(r.counter.x - x, r.counter.z - z) < 1.6),
     update(dt) {
       for (const f of folks) {

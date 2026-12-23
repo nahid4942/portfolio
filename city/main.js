@@ -135,7 +135,7 @@ async function boot() {
   work = createWork(world, places, ws, toast);
   outskirts = createOutskirts(scene, world, toast);
   parkedCars = createParked(scene, world);
-  lobby = createLobby(scene, { exit: leaveLobby, info: it => { if (it.title === 'BANK') openBank(); else if (!$('#info').hidden && it.links.length) openLink(it); else showInfo(it); }, drink: () => openCafe(true) });
+  lobby = createLobby(scene, { exit: leaveLobby, info: it => { if (!$('#info').hidden && it.links.length) openLink(it); else showInfo(it); }, drink: () => openCafe(true) });
   everest = createEverest($('#everest'), () => { cash += 100; earned += 100; persist(); toast('🏔️ You climbed Everest! +$100', '#1d4ed8'); });
   people = createPeople(scene, world, { onHit: pedestrianHit });
   animals = createAnimals(scene, world);
@@ -439,6 +439,7 @@ function footHint() {
   { const d = nearDoor(); if (d) return `🚪 Press E to enter ${d.title} reception`; }
   if (nearShelf()) return '📁 Press E to read the reports on the shelf';
   const ag = places.agentNear(w.x, w.z); if (ag) return `🤖 Press E to talk to ${ag.name} (${ag.skill})`;
+  if (places.tellerNear(w.x, w.z)) return '🏦 Press E to ask for a loan';
   if (places.counterNear(w.x, w.z)) return '🍔 Press E to order food';
   if (places.chairNear(w.x, w.z)) return '🪑 Press E to sit down';
   const pr = places.where(w.x, w.z); if (pr) return `🏢 ${pr.title}`;
@@ -467,6 +468,7 @@ function interact() {
   { const d = nearDoor(); if (d) { enterLobby(visit(d)); return; } }
   if (nearShelf()) { work.open(true); return; }
   const ag = places.agentNear(w.x, w.z); if (ag) { talking = ag; showInfo(ag.info); return; }
+  if (places.tellerNear(w.x, w.z)) { openBank(); return; }
   if (places.counterNear(w.x, w.z)) { openCafe(true, true); return; }
   const pch = places.chairNear(w.x, w.z); if (pch) { sitDown(pch); return; }
   const cafe = world.services.find(s => s.type === 'cafe'), ch = people.chairNear(w.x, w.z);
@@ -809,7 +811,7 @@ function drawStaticMap() {
   icon(((farms.area.x0 + farms.area.x1) / 2 - X0) * S, (farms.area.z0 + 8 - Z0) * S, '🚜');
   icon((nature.plan.pull.x0 + 6 - X0) * S, (nature.plan.pull.z1 + 4 - Z0) * S, '🦆');
   icon((outskirts.camp.x - X0) * S, (outskirts.camp.z - Z0) * S, '🏔️'); icon((outskirts.arshee.x - X0) * S, (outskirts.arshee.z - Z0) * S, '🏡');
-  for (const r of places.rooms) icon((r.icon.x - X0) * S, (r.icon.z - Z0) * S, r.counter ? '🍔' : '🤖');
+  for (const r of places.rooms) icon((r.icon.x - X0) * S, (r.icon.z - Z0) * S, r.icon.emoji || (r.counter ? '🍔' : '🤖'));
   for (const st of train.stations) { g.fillStyle = '#d8d8d3'; g.fillRect((st.plat.x0 - X0) * S, (st.plat.z0 - Z0) * S, (st.plat.x1 - st.plat.x0) * S, (st.plat.z1 - st.plat.z0) * S); icon((st.x - X0) * S, (st.z - Z0) * S, '🚉'); }
   mapImg = c;
 }
