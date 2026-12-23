@@ -12,6 +12,7 @@ import { createNature } from './nature.js';
 import { createFarms } from './farms.js';
 import { createAnimals } from './animals.js';
 import { createWorkspace } from './workspace.js';
+import { createPlaces, FOOD } from './places.js';
 import { createAudio } from './audio.js';
 import * as T from './textures.js';
 
@@ -29,10 +30,10 @@ const SAVE_KEY = 'city_state';
 const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } })();
 let carType = CAR_TYPES[saved.type] ? saved.type : 'sedan', carPaint = PAINTS.includes(saved.paint) ? saved.paint : PAINTS[0];
 let fuel = Number.isFinite(saved.fuel) ? clamp(saved.fuel, 0, 100) : 100, coffees = saved.coffees | 0;
-let cash = Number.isFinite(saved.cash) ? saved.cash : 100, health = Number.isFinite(saved.health) ? clamp(saved.health, 0, 100) : 100, earned = saved.earned | 0;
+let cash = Number.isFinite(saved.cash) ? saved.cash : 100, earned = saved.earned | 0;
 let nightT = saved.night ? 1 : 0, nightTarget = nightT, radioSt = Number.isInteger(saved.radio) ? saved.radio : -1;
-const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ type: carType, paint: carPaint, fuel: Math.round(fuel * 10) / 10, coffees, night: nightTarget > .5, radio: audio ? audio.radio.station : radioSt, muted: audio ? audio.muted : !!saved.muted, cash: Math.round(cash * 100) / 100, health: Math.round(health), earned })); } catch (e) {} };
-const PRICE = { fuel: .3, busted: 10, tow: 20, wreckTow: 40, train: 2, repair: .6 };   // train: per stop
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ type: carType, paint: carPaint, fuel: Math.round(fuel * 10) / 10, coffees, night: nightTarget > .5, radio: audio ? audio.radio.station : radioSt, muted: audio ? audio.muted : !!saved.muted, cash: Math.round(cash * 100) / 100, earned })); } catch (e) {} };
+const PRICE = { fuel: .3, busted: 10, tow: 20, train: 2 };   // train: per stop
 const stName = st => st.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 
 
@@ -73,7 +74,7 @@ const moon = new THREE.Mesh(new THREE.SphereGeometry(34, 20, 14), new THREE.Mesh
 moon.position.set(700, 700, 500); sky.add(stars, moon);
 
 /* ---------- state ---------- */
-let D, world, sectors, player, cockpit, people, traffic, train, taxi, secret, nature, farms, animals, ws, glowPools, glowHalos, running = false;
+let D, world, sectors, player, cockpit, people, traffic, train, taxi, secret, nature, farms, animals, ws, places, talking = null, glowPools, glowHalos, running = false;
 let wsInside = false, wsPrevMode = null;
 const audio = createAudio(); audio.mute(!!saved.muted);
 let viewing = null;   // the summit viewpoint camera
@@ -85,7 +86,7 @@ let mode = 0; // 0 first person, 1 chase, 2 overview
 const MODES = ['Driver view', 'Chase view', 'City overview'], FOOT_MODES = ['First person', 'Third person', 'City overview'];
 let lookYaw = 0, lookPitch = 0, dragging = false, active = null, district = null, mapOpen = false;
 let parked = null, parkT = 0, buff = null, refueling = false, lowWarned = false, emptyWarned = false;
-let chase = null, bustT = 0, wreckWarned = false, carPitch = 0, barrierWarned = false;
+let chase = null, bustT = 0, carPitch = 0, barrierWarned = false;
 const locks = { cafe: false, garage: false };
 const focus = () => walker.active ? walker : car;
 
@@ -123,6 +124,7 @@ async function boot() {
   farms = createFarms(scene, world);
   status('Waking up the citizens…'); await sleep(10);
   { const sv = world.services.find(s => s.type === 'workspace'); ws = createWorkspace(scene, world, sv, { name: sv.label, owner: D.site.name, title: D.site.title }); }
+  places = createPlaces(scene, world);
   people = createPeople(scene, world, { onHit: pedestrianHit });
   animals = createAnimals(scene, world);
   taxi = createTaxi(scene, world, { toast, panel: h => { $('#taxi').innerHTML = h; $('#taxi').hidden = !h; }, isTaxi: () => carType === 'taxi' && !walker.active, pay: (n, msg) => { cash += n; earned += n; persist(); toast(msg, '#16a34a'); } });
@@ -156,31 +158,18 @@ function buildPlayer() {
   cockpit.position.y = CAR_TYPES[carType].eye - 1.46;
   player.add(cockpit); scene.add(player);
   cockpit.getObjectByName('cup').visible = !!buff && !walker.cup;
-  dent(100 - health, true);
   setMode(mode);
   $('#b-taxi').hidden = carType !== 'taxi';
   if (taxi && carType !== 'taxi' && taxi.on) taxi.stop('🚕 Off duty');
 }
-/* crash damage: nudge random panels, the more the worse the damage */
-function dent(amount, reset) {
-  if (!player || amount <= 0) return;
-  const parts = player.children.filter(m => m.isMesh && m.name !== 'wheel' && m.name !== 'cabin');
-  const r = reset ? rng(7) : Math.random, n = reset ? Math.round(amount / 12) : 1 + (amount > 10 ? 1 : 0);
-  for (let k = 0; k < n && parts.length; k++) {
-    const m = parts[Math.floor(r() * parts.length)], s = Math.min(.12, .02 + amount * .004);
-    m.rotation.x += (r() - .5) * s; m.rotation.z += (r() - .5) * s; m.position.y -= r() * s * .4;
-  }
-}
-
 /* ---------- driving ---------- */
 const BRAKE = 28, MAXR = 8, WB = 2.7, R = 1.15;
 function step(dt) {
-  const ct = CAR_TYPES[carType], bf = buff ? buff.d : null, empty = fuel <= 0, wrecked = health <= 0, drive = !walker.active;
+  const ct = CAR_TYPES[carType], bf = buff ? buff.d : null, empty = fuel <= 0, drive = !walker.active;
   const fwd = drive && (keys.ArrowUp || keys.KeyW), back = drive && (keys.ArrowDown || keys.KeyS);
   const left = drive && (keys.ArrowLeft || keys.KeyA), right = drive && (keys.ArrowRight || keys.KeyD);
-  const boost = drive && (keys.ShiftLeft || keys.ShiftRight) && !empty && !wrecked, hand = keys.Space && drive;
-  const limp = health < 25 ? .6 : 1;
-  const ACC = wrecked ? 0 : empty ? 2.5 : ct.acc * (bf ? bf.acc : 1), MAXF = wrecked ? 0 : empty ? 3.5 : (boost ? ct.boost : ct.max) * (bf ? bf.max : 1) * limp;
+  const boost = drive && (keys.ShiftLeft || keys.ShiftRight) && !empty, hand = keys.Space && drive;
+  const ACC = empty ? 2.5 : ct.acc * (bf ? bf.acc : 1), MAXF = empty ? 3.5 : (boost ? ct.boost : ct.max) * (bf ? bf.max : 1);
   let v = car.v;
   if (fwd) v += (v < -.3 ? BRAKE : ACC * (boost ? 1.4 : 1)) * dt;
   else if (back) v -= (v > .3 ? BRAKE : ACC * .7) * dt;
@@ -249,13 +238,10 @@ let crashCool = 0;
 function crash(speed, what) {
   if (speed < 4 || crashCool > 0) return;
   crashCool = .5;
-  const dmg = Math.max(0, speed - 4) * 1.7;
-  health = Math.max(0, health - dmg); dent(dmg); crashSound(speed);
+  crashSound(speed);
   if (taxi.riding) taxi.bump();
-  if (dmg > 12) toast(`💥 Crash! Car damage ${Math.round(100 - health)}%`, '#b91c1c');
   if (what === 'car' && speed > 6) offence('🚨 You crashed into another car! Police are on the way');
   if (what === 'cop' && chase) bustT += 1;
-  if (health <= 0 && !wreckWarned) { wreckWarned = true; car.v = 0; toast(`🔥 Your car is wrecked! Press R to call a tow truck ($${PRICE.wreckTow})`, '#b91c1c'); }
 }
 
 /* ---------- crimes, police ---------- */
@@ -264,7 +250,7 @@ function offence(msg) {
   chase = { t: 60 }; bustT = 0; $('#chase').hidden = false;
 }
 function pedestrianHit(p, speed) {
-  health = Math.max(0, health - 3); crashSound(speed * .6);
+  crashSound(speed * .6);
   toast(speed > 9 ? '💀 You ran over a pedestrian!' : '💀 You hit a pedestrian!', '#7f1d1d');
   taxi.flee();
   // witnesses shout at the driver
@@ -321,7 +307,7 @@ function footCollide() {
     if (o.t === 'b') { const cx = clamp(walker.x, o.x0, o.x1), cz = clamp(walker.z, o.z0, o.z1), dx = walker.x - cx, dz = walker.z - cz, d = Math.hypot(dx, dz); if (d === 0) { const opts = [[walker.x - o.x0, -1, 0], [o.x1 - walker.x, 1, 0], [walker.z - o.z0, 0, -1], [o.z1 - walker.z, 0, 1]].sort((a, b) => a[0] - b[0])[0]; walker.x += opts[1] * (opts[0] + FR); walker.z += opts[2] * (opts[0] + FR); } else if (d < FR) { walker.x += dx / d * (FR - d); walker.z += dz / d * (FR - d); } }
     else { const dx = walker.x - o.x, dz = walker.z - o.z, d = Math.hypot(dx, dz) || 1e-3; if (d < FR + o.r) { walker.x += dx / d * (FR + o.r - d); walker.z += dz / d * (FR + o.r - d); } }
   }
-  ws.collide(walker);
+  ws.collide(walker); places.collide(walker);
   // the parked car is solid too
   const fx = -Math.sin(car.h), fz = -Math.cos(car.h), dx = walker.x - car.x, dz = walker.z - car.z, along = dx * fx + dz * fz, lat = dx * -fz + dz * fx;
   if (Math.abs(along) < 2.3 && Math.abs(lat) < 1.0 + FR) { const s = Math.sign(lat) || 1, need = 1.0 + FR - Math.abs(lat); walker.x += -fz * s * need; walker.z += fx * s * need; }
@@ -339,7 +325,7 @@ function stepFoot(dt) {
     if (!walker.room) {
       const b = world.bounds, ok = (walker.x > b.x0 + .5 && walker.x < b.x1 - .5 && walker.z > b.z0 + .5 && walker.z < b.z1 - .5) || train.footArea(walker.x, walker.z) || nature.footArea(walker.x, walker.z);
       if (!ok) { walker.x = ox; walker.z = oz; }
-      const py = ws.footY(walker.x, walker.z, walker.y) ?? train.footY(walker.x, walker.z) ?? nature.surfaceY(walker.x, walker.z), gy = py ?? (world.onSlab(walker.x, walker.z) ? GRASS : 0);
+      const py = ws.footY(walker.x, walker.z, walker.y) ?? places.footY(walker.x, walker.z) ?? train.footY(walker.x, walker.z) ?? nature.surfaceY(walker.x, walker.z), gy = py ?? (world.onSlab(walker.x, walker.z) ? GRASS : 0);
       walker.y += (gy - walker.y) * Math.min(1, dt * 12);
     }
     const ph0 = walker.phase; walker.phase += Math.abs(walker.v) * dt * 3.2;
@@ -399,6 +385,10 @@ function footHint() {
   if (w.cup && people.chairNear(w.x, w.z)) return '🪑 Press E to sit and enjoy your coffee';
   if (cafe && Math.hypot(w.x - cafe.counter.x, w.z - cafe.counter.z) < 1.6) return w.cup ? '☕ Find a free chair and press E to sit' : '☕ Press E to order a coffee';
   if (people.chairNear(w.x, w.z)) return '🪑 Press E to sit down';
+  const ag = places.agentNear(w.x, w.z); if (ag) return `🤖 Press E to talk to ${ag.name} (${ag.skill})`;
+  if (places.counterNear(w.x, w.z)) return '🍔 Press E to order food';
+  if (places.chairNear(w.x, w.z)) return '🪑 Press E to sit down';
+  const pr = places.where(w.x, w.z); if (pr) return `🏢 ${pr.title}`;
   if (nearScope()) return '🔭 Press E to look through the binoculars';
   const pet = animals.near(w.x, w.z); if (pet) return pet.cat ? '🐱 Press E to pet the cat' : '🐶 Press E to pet the dog';
   if (nature.plan.onSummit(w.x, w.z, 1)) return '🏔️ Summit viewpoint: walk to the binoculars';
@@ -417,6 +407,9 @@ function interact() {
   const wch = ws.chairNear(w.x, w.z, w.y);
   if (wch) { sitDown(wch); if (wch.desk) toast('💻 Back at your desk. Time to build something. W to get up', '#1d4ed8'); return; }
   if (Math.hypot(w.x - ws.counter.x, w.z - ws.counter.z) < 1.6 && w.y < 2) { openCafe(true); return; }
+  const ag = places.agentNear(w.x, w.z); if (ag) { talking = ag; showInfo(ag.info); return; }
+  if (places.counterNear(w.x, w.z)) { openCafe(true, true); return; }
+  const pch = places.chairNear(w.x, w.z); if (pch) { sitDown(pch); return; }
   const cafe = world.services.find(s => s.type === 'cafe'), ch = people.chairNear(w.x, w.z);
   if (ch && w.cup) { sitDown(ch); return; }
   if (cafe && Math.hypot(w.x - cafe.counter.x, w.z - cafe.counter.z) < 1.6) { openCafe(true); return; }
@@ -530,6 +523,7 @@ function updateBuildings(dt) {
 /* ---------- services: fuel, café, my garage ---------- */
 const segDist = (px, pz, [x0, z0, x1, z1]) => { const dx = x1 - x0, dz = z1 - z0, t = clamp(((px - x0) * dx + (pz - z0) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(px - x0 - dx * t, pz - z0 - dz * t); };
 function updateServices(dt) {
+  if (talking && (!walker.active || Math.hypot(walker.x - talking.x, walker.z - talking.z) > 3)) { talking = null; hideInfo(); }
   let hint = '', slow = Math.abs(car.v) < 1.1;
   refueling = false;
   if (walker.active) { hint = footHint(); }
@@ -556,7 +550,6 @@ function updateServices(dt) {
   }
   if (!hint && canViewCar()) hint = '🔭 Press E to enjoy the view over the city';
   if (viewing) hint = '';
-  if (!hint && !walker.active && health <= 0) hint = `🔥 Wrecked. Press R for a tow truck ($${PRICE.wreckTow})`;
   const el = $('#svc'); if (el.textContent !== hint) { el.textContent = hint; el.hidden = !hint; }
 }
 
@@ -581,44 +574,40 @@ function buyTicket(st) {
   if (cash < p) { toast('Not enough cash for a ticket. Drive a taxi to earn some', '#b91c1c'); return; }
   cash -= p; persist(); train.board(st); w.train = true; w.v = 0; toast(`🎫 Ticket to ${esc(stName(st))}: -$${p}. All aboard!`, '#1d5fd1');
 }
-function openCafe(onFoot) {
-  cafeOnFoot = onFoot; ticketMode = false; $('#cafe-h').textContent = onFoot && ws.where(walker.x, walker.z, walker.y) ? `☕ ${ws.name}` : '☕ Drive-thru Café';
-  $('#cafe-list').innerHTML = DRINKS.map((d, i) => `<button data-i="${i}" ${cash < d.price ? 'disabled' : ''}><span class="em">${d.emoji}</span><b>${esc(d.name)} <em>$${d.price}</em></b><small>${esc(d.desc)}</small></button>`).join('');
-  $('#cafe-count').textContent = (coffees ? `You've had ${coffees} coffee${coffees === 1 ? '' : 's'} here. ` : 'First time here? The barista says hi. ') + `You have $${Math.round(cash)}.` + (onFoot ? ' Grab a seat on the patio after ordering.' : '');
+let menu = DRINKS;
+function openCafe(onFoot, food) {
+  menu = food ? FOOD : DRINKS;
+  cafeOnFoot = onFoot; ticketMode = false; $('#cafe-h').textContent = food ? '🍔 Burgers' : onFoot && ws.where(walker.x, walker.z, walker.y) ? `☕ ${ws.name}` : '☕ Drive-thru Café';
+  $('#cafe-list').innerHTML = menu.map((d, i) => `<button data-i="${i}" ${cash < d.price ? 'disabled' : ''}><span class="em">${d.emoji}</span><b>${esc(d.name)} <em>$${d.price}</em></b><small>${esc(d.desc)}</small></button>`).join('');
+  $('#cafe-count').textContent = food ? `What will it be? You have $${Math.round(cash)}.` : (coffees ? `You've had ${coffees} coffee${coffees === 1 ? '' : 's'} here. ` : 'First time here? The barista says hi. ') + `You have $${Math.round(cash)}.` + (onFoot ? ' Grab a seat on the patio after ordering.' : '');
   $('#cafe').hidden = false; ($('#cafe-list button:not([disabled])') || $('#cafe-x')).focus();
 }
 $('#cafe-list').onclick = e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (ticketMode) { buyTicket(train.stations[+b.dataset.t]); return; }
-  const d = DRINKS[+b.dataset.i]; if (cash < d.price) return;
-  cash -= d.price; buff = { d, until: performance.now() + d.secs * 1000 }; coffees++; persist();
-  if (cafeOnFoot) walker.cup = d; else cockpit.getObjectByName('cup').visible = true;
+  const d = menu[+b.dataset.i]; if (cash < d.price) return;
+  cash -= d.price; buff = { d, until: performance.now() + d.secs * 1000 }; if (!d.food) coffees++; persist();
+  if (d.food) { walker.cup = null; cockpit.getObjectByName('cup').visible = false; }
+  else if (cafeOnFoot) walker.cup = d; else cockpit.getObjectByName('cup').visible = true;
   $('#cafe').hidden = true; toast(`${d.emoji} ${esc(d.name)} served (-$${d.price}): ${esc(d.short)} for ${d.secs}s`, '#6b4226');
 };
 $('#cafe-x').onclick = () => { $('#cafe').hidden = true; };
 
 const bar = (v, max) => `<i><u style="width:${Math.round(clamp(v / max, .05, 1) * 100)}%"></u></i>`;
-let atGarage = false;
 function openCars(garage) {
   if (walker.active) { toast('Get in your car first (F)', '#334155'); return; }
-  atGarage = garage;
   $('#cars-hd').textContent = garage ? 'Welcome to My Garage' : 'Choose your car';
   renderCars(); $('#cars').hidden = false; orbit = Math.atan2(camera.position.x - car.x, camera.position.z - car.z);
   cockpit.visible = false; player.traverse(o => { if (o.name === 'cabin' || o.name === 'roof') o.visible = true; });
 }
-const repairCost = () => Math.ceil((100 - health) * PRICE.repair);
 function renderCars() {
   $('#cars-list').innerHTML = Object.entries(CAR_TYPES).map(([id, c]) => `<button data-t="${id}" class="${id === carType ? 'on' : ''}"><b>${esc(c.name)}</b><small>${esc(c.desc)}</small>
     <div class="bars"><span>Speed</span>${bar(c.max, 33)}<span>Accel</span>${bar(c.acc, 19)}<span>Range</span>${bar(c.range, 4400)}</div></button>`).join('');
   const locked = !!CAR_TYPES[carType].paint;
   $('#cars-paint').innerHTML = locked ? '<small class="mut">Taxis only come in yellow. Press T (or 🚕) to take fares and earn money.</small>' : PAINTS.map(p => `<button data-p="${p}" style="--c:${p}" class="${p === carPaint ? 'on' : ''}" aria-label="Paint ${p}"></button>`).join('');
-  const fix = $('#cars-fix');
-  fix.hidden = health >= 99.5; fix.disabled = !atGarage || cash < repairCost();
-  fix.textContent = atGarage ? `🔧 Repair damage (${Math.round(100 - health)}%) · $${repairCost()}` : `🔧 Damage ${Math.round(100 - health)}%: repair at My Garage`;
 }
 $('#cars-list').onclick = e => { const b = e.target.closest('button'); if (!b) return; carType = b.dataset.t; buildPlayer(); cockpit.visible = false; player.traverse(o => { if (o.name === 'cabin' || o.name === 'roof') o.visible = true; }); renderCars(); persist(); };
 $('#cars-paint').onclick = e => { const b = e.target.closest('button'); if (!b) return; carPaint = b.dataset.p; buildPlayer(); cockpit.visible = false; player.traverse(o => { if (o.name === 'cabin' || o.name === 'roof') o.visible = true; }); renderCars(); persist(); };
-$('#cars-fix').onclick = () => { if (!atGarage || cash < repairCost()) return; cash -= repairCost(); health = 100; wreckWarned = false; buildPlayer(); cockpit.visible = false; player.traverse(o => { if (o.name === 'cabin' || o.name === 'roof') o.visible = true; }); renderCars(); persist(); toast('🔧 Good as new!', '#16a34a'); };
 $('#cars-go').onclick = () => { $('#cars').hidden = true; setMode(mode); toast(`🚗 ${esc(CAR_TYPES[carType].name)} ready`, '#1d5fd1'); };
 
 /* ---------- day / night ---------- */
@@ -645,6 +634,7 @@ function applyNight(k) {
   train.nightMats.forEach(m => m.emissiveIntensity = .9 * k);
   nature.nightMats.forEach(m => m.emissiveIntensity = .1 + 2.4 * k);
   ws.nightMats.forEach(m => m.emissiveIntensity = .5 + 1.6 * k);
+  places.nightMats.forEach(m => m.emissiveIntensity = .2 + 1.2 * k);
   N.glass.emissiveIntensity = .6 * k; N.lamp.emissiveIntensity = .5 + 3 * k; N.warm.emissiveIntensity = .25 + 1.4 * k;
   N.signs.forEach(m => m.emissiveIntensity = .55 * k); N.hl.emissiveIntensity = .6 + 2.6 * k; N.tl.emissiveIntensity = .4 + 1.4 * k;
   glowPools.material.opacity = .55 * k; glowHalos.material.opacity = .9 * k; glowPools.visible = glowHalos.visible = k > .01;
@@ -667,17 +657,6 @@ function updateNight(dt) {
   }
 }
 
-/* ---------- smoke from a damaged car ---------- */
-const puffs = Array.from({ length: 26 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.starsTex(), color: '#555', transparent: true, opacity: 0, depthWrite: false })); s.visible = false; scene.add(s); return { s, life: 0 }; });
-let puffT = 0;
-function updateSmoke(dt) {
-  if (health < 55 && (puffT -= dt) < 0) {
-    puffT = health <= 0 ? .05 : health < 25 ? .1 : .22;
-    const p = puffs.find(x => x.life <= 0); if (p) { const fx = -Math.sin(car.h), fz = -Math.cos(car.h); p.life = 1.6; p.s.position.set(car.x + fx * 1.6 + (Math.random() - .5) * .4, car.y + 1.1, car.z + fz * 1.6 + (Math.random() - .5) * .4); p.s.material.color.set(health < 25 ? '#222' : '#777'); p.s.visible = true; }
-  }
-  for (const p of puffs) { if (p.life <= 0) continue; p.life -= dt; p.s.position.y += dt * 1.4; const k = 1.6 - p.life; p.s.scale.setScalar(.6 + k * 1.8); p.s.material.opacity = Math.max(0, p.life / 1.6) * .55; if (p.life <= 0) p.s.visible = false; }
-}
-
 /* ---------- HUD ---------- */
 function showInfo(it) {
   const el = $('#info'), c = it.sector.color, img = safe(it.image);
@@ -689,7 +668,7 @@ function showInfo(it) {
     ${it.body ? `<p class="body">${esc(it.body).replace(/\n/g, '<br>')}</p>` : ''}
     ${it.tags.length ? `<div class="tags">${it.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
     ${it.links.length ? `<div class="links">${it.links.map(([l, u], i) => safe(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${i === 0 ? '<kbd>E</kbd> ' : ''}${esc(l)} ↗</a>` : '').join('')}</div>` : ''}
-    <p class="tip">${walker.active ? 'Tip: press E to open the main link.' : 'Tip: drive into the open garage and stop to park.'}</p>`;
+    <p class="tip">${it.tip || (walker.active ? 'Tip: press E to open the main link.' : 'Tip: drive into the open garage and stop to park.')}</p>`;
   el.hidden = !!parked; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
 }
 function hideInfo() { $('#info').hidden = true; }
@@ -704,7 +683,6 @@ let saveTick = 0;
 function updateHud(dt) {
   $('#spd').textContent = walker.active ? Math.round(Math.abs(walker.v) * 3.6) : Math.round(Math.abs(car.v) * 3.6);
   const fe = $('#fuel'); fe.style.setProperty('--f', fuel + '%'); fe.classList.toggle('low', fuel < 20); fe.classList.toggle('fill', refueling); $('#fuel-t').textContent = '⛽ ' + Math.round(fuel) + '%';
-  const he = $('#hp'); he.style.setProperty('--f', health + '%'); he.classList.toggle('low', health < 30); $('#hp-t').textContent = '🔧 ' + Math.round(health) + '%';
   const ce = $('#cash'); ce.textContent = (cash < 0 ? '-$' : '$') + Math.abs(Math.round(cash)); ce.classList.toggle('debt', cash < 0);
   $('#b-foot').textContent = walker.active ? '🚗' : '🚶'; $('#b-foot').title = walker.active ? 'Get in the car (F)' : 'Get out and walk (F)';
   $('#b-taxi').classList.toggle('on', taxi.on);
@@ -712,7 +690,7 @@ function updateHud(dt) {
   if (s !== district) { district = s; $('#where').textContent = walker.room ? '💗' : s ? s.name : 'Open road'; $('#where').style.setProperty('--c', s ? s.color : '#64748b'); if (s && running) toast(`Entering <b>${esc(s.name)}</b> · ${s.items.length} building${s.items.length === 1 ? '' : 's'}`, s.color); }
   if (buff) {
     const left = (buff.until - performance.now()) / 1000;
-    if (left <= 0) { buff = null; walker.cup = null; $('#buff').hidden = true; cockpit.getObjectByName('cup').visible = false; toast('☕ Coffee wore off', '#6b4226'); }
+    if (left <= 0) { buff = null; walker.cup = null; $('#buff').hidden = true; cockpit.getObjectByName('cup').visible = false; toast('⏱️ Boost wore off', '#6b4226'); }
     else { $('#buff').hidden = false; $('#buff').textContent = `${buff.d.emoji} ${buff.d.name} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`; }
   }
   if ((saveTick += dt) > 5) { saveTick = 0; persist(); }
@@ -746,6 +724,7 @@ function drawStaticMap() {
   icon((nature.viewpoint.x - X0) * S, (nature.viewpoint.z - Z0) * S, '🔭');
   icon(((farms.area.x0 + farms.area.x1) / 2 - X0) * S, (farms.area.z0 + 8 - Z0) * S, '🚜');
   icon((nature.plan.pull.x0 + 6 - X0) * S, (nature.plan.pull.z1 + 4 - Z0) * S, '🦆');
+  for (const r of places.rooms) icon((r.icon.x - X0) * S, (r.icon.z - Z0) * S, r.counter ? '🍔' : '🤖');
   for (const st of train.stations) { g.fillStyle = '#d8d8d3'; g.fillRect((st.plat.x0 - X0) * S, (st.plat.z0 - Z0) * S, (st.plat.x1 - st.plat.x0) * S, (st.plat.z1 - st.plat.z0) * S); icon((st.x - X0) * S, (st.z - Z0) * S, '🚉'); }
   mapImg = c;
 }
@@ -795,7 +774,7 @@ $('#bm-list').onclick = e => {
   if (b.dataset.s) goToService(world.services[+b.dataset.s]);
   else if (b.dataset.t) { const st = train.stations[+b.dataset.t], sp = st.spaces[1] || st.spaces[0]; teleport(sp.x, sp.z, sp.h); }
   else if (b.dataset.n) { const sp = world.spaces.find(x => b.dataset.n === 'view' ? x.view : x.lake); teleport(sp.x, sp.z, sp.h); car.y = groundAt(sp.x, sp.z); }
-  else { const d = world.districts[+b.dataset.d], first = world.buildings.find(x => x.it.sector === d.sector); if (first) goTo(first); }
+  else { const d = world.districts[+b.dataset.d], first = world.buildings.find(x => x.it.sector === d.sector); if (first) goTo(first); else teleport(d.x0 + P / 2, d.z0 + P - LANE, Math.PI / 2); }
   toggleMap(false);
 };
 $('#bm-cv').onclick = e => {
@@ -817,11 +796,6 @@ function teleport(x, z, h) { Object.assign(car, { x, z, h, v: 0, steer: 0 }); ca
 function tow() {
   if (walker.active) { toast('Get in your car first (F)', '#334155'); return; }
   if (chase) { toast('🚨 No tow trucks during a police chase!', '#1d4ed8'); return; }
-  if (health <= 0) {
-    const g = world.services.find(s => s.type === 'garage');
-    cash -= PRICE.wreckTow; teleport(g.x, g.z + 0, g.heading); health = 15; wreckWarned = false; buildPlayer(); persist();
-    toast(`🚚 Towed to My Garage (-$${PRICE.wreckTow}). Repair it on the turntable`, '#0ea5e9'); locks.garage = false; return;
-  }
   const sv = world.services.filter(s => s.type === 'fuel').sort((a, b) => Math.hypot(a.road.x - car.x, a.road.z - car.z) - Math.hypot(b.road.x - car.x, b.road.z - car.z))[0];
   if (fuel <= 0 && sv) { cash -= PRICE.tow; persist(); goToService(sv); toast(`🚚 Towed to the nearest fuel station (-$${PRICE.tow})`, '#0ea5e9'); } else goTo(world.buildings[0]);
 }
@@ -832,7 +806,7 @@ function updateSound(dt) {
   const inCar = !walker.active, f = walker.train ? camera.position : focus(), b = world.bounds;
   const out = Math.max(0, Math.max(b.x0 - f.x, f.x - b.x1, b.z0 - f.z, f.z - b.z1));
   const fy = walker.active ? walker.y : car.y;
-  audio.engine(inCar && running && !viewing && !menuOpen() && health > 0, car.v, (keys.ArrowUp || keys.KeyW) && inCar ? 1 : 0);
+  audio.engine(inCar && running && !viewing && !menuOpen(), car.v, (keys.ArrowUp || keys.KeyW) && inCar ? 1 : 0);
   audio.ambient(dt, { city: walker.room ? 0 : clamp(1 - out / 120, 0, 1), night: nightT, height: clamp(fy / nature.viewpoint.y, 0, 1), water: nature.nearWater(f.x, f.z), room: walker.room, inCar: inCar && !viewing, wild: clamp(out / 150, 0, 1) });
   // horn (G, or the 📯 button)
   const honk = inCar && !viewing && (keys.KeyG || hornTouch);
@@ -971,16 +945,15 @@ function loop(now) {
   }
   if (running) updateSound(dt);
   if (secret) secret.update(dt, walker);
-  ws.update(dt);
-  const inWS = walker.active && !walker.room && !!ws.where(walker.x, walker.z, walker.y);
+  ws.update(dt); places.update(dt);
+  const inWS = walker.active && !walker.room && !!(ws.where(walker.x, walker.z, walker.y) || places.where(walker.x, walker.z));
   if (inWS !== wsInside) {   // first person indoors, the previous camera again outside
     wsInside = inWS;
-    if (inWS) { wsPrevMode = mode; if (mode !== 0) setMode(0); toast('☕ Welcome to your workspace café. The stairs lead up to the coworking floor and the terrace', '#6b4226'); }
+    if (inWS) { wsPrevMode = mode; if (mode !== 0) setMode(0); const pr = places.where(walker.x, walker.z); toast(pr ? `🏢 Welcome to the ${esc(pr.title)}` : '☕ Welcome to your workspace café. The stairs lead up to the coworking floor and the terrace', '#6b4226'); }
     else if (wsPrevMode && mode === 0) setMode(wsPrevMode);
   }
   world.turbines.forEach((t, i) => t.rotation.z += dt * (.6 + i % 3 * .1));
   updateNight(dt);
-  updateSmoke(dt);
   updateCamera(dt);
   if (running) { updateHud(dt); if (!walker.room) { drawMap(mini, true); if (mapOpen) drawMap($('#bm-cv'), false); } }
   renderer.render(scene, camera);
@@ -990,7 +963,7 @@ function loop(now) {
 // handy for debugging from the console
 window.city = {
   get world() { return world; }, get ws() { return ws; }, get farms() { return farms; }, get parked() { return parked; }, get fuel() { return fuel; }, set fuel(v) { fuel = v; }, get cash() { return cash; }, set cash(v) { cash = v; },
-  get health() { return health; }, set health(v) { health = v; }, get chase() { return chase; }, get people() { return people; }, get traffic() { return traffic; }, get train() { return train; }, get taxi() { return taxi; }, get secret() { return secret; }, get nature() { return nature; }, get animals() { return animals; }, get audio() { return audio; }, get viewing() { return viewing; },
+  get places() { return places; }, get chase() { return chase; }, get people() { return people; }, get traffic() { return traffic; }, get train() { return train; }, get taxi() { return taxi; }, get secret() { return secret; }, get nature() { return nature; }, get animals() { return animals; }, get audio() { return audio; }, get viewing() { return viewing; },
   car, walker, startView, stopView, nextStation, goTo, goToService, teleport, setMode, setNight, openCars, openCafe, getOut, getIn, interact, offence,
   setType: t => { carType = t; buildPlayer(); persist(); }
 };

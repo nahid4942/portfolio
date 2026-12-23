@@ -236,6 +236,13 @@ export function buildSectors(D, X) {
     const style = STYLES.includes(s.city) ? s.city : DEFAULT_STYLE[s.id] || 'shop';
     sectors.push({ id: s.id, name: NICE[s.id] && !s.custom ? NICE[s.id] : s.name + ' District', short: s.name, color, style, items });
   }
+  // Market Street: landmark buildings and the burger restaurant.
+  sectors.push({ id: 'town', name: 'Market Street', color: '#d9a300', style: 'shop', items: [['City Hospital', 'hospital'], ['Bank', 'bank'], ['Food Market', 'market'], ['Hotel', 'hotel'],
+    ['Barber Shop', 'barber'], ['Flower Shop', 'flowers'], ['Burger Restaurant', 'burgers'], ['Police Station', 'police']].map(([title, place]) => ({ title, place })) });
+  // Agent District: 8 blocks. Block 1 has the four offices, block 2 two large halls; the rest are fenced plots.
+  sectors.push({ id: 'agents', name: 'Agent District', color: '#4f46e5', style: 'office', blocks: 8, reserve: true,
+    items: [['Code Lab', 'code'], ['Data Observatory', 'data'], ['Design Studio', 'design'], ['Research Library', 'research']].map(([title, place]) => ({ title, place }))
+      .concat([{ title: 'BackpackerGo Office', place: 'bpgo', hall: 1 }, { title: 'Analytics Studio', place: 'studio', hall: -1 }]) });
   sectors.forEach(sec => sec.items.forEach((it, i) => {
     it.id = sec.id + ':' + i; it.sector = sec;
     it.style = (STYLES.includes(sec.style) && sec.id !== 'hq' && !it.style) ? sec.style : (it.style || sec.style);
