@@ -1,5 +1,6 @@
 /* City generator: lays sectors out as districts of blocks and builds low-poly geometry.
    Static geometry is merged per material so the whole city costs only a few draw calls. */
+import { townhouses } from './homes.js';
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import * as T from './textures.js';
@@ -397,7 +398,10 @@ export function buildWorld(scene, sectors, opts = {}) {
         const lot = lotPlace(cx, cz, a, b), it = sec.items[n++];
         if (it && it.place) { places.push({ kind: it.place, lot, title: it.title }); curbBay(lot, 6.2 * a * b); }
         else if (it && it.service) serviceLot(it.service, lot, it);
-        else if (it && it.home) { homeLot(it, lot); curbBay(lot, -6.2); }
+        else if (it && it.home) {
+          townhouses(it, lot, n - 1, { S, root, fbox, glass: glassMat, toWorld: (x, z) => toWorld(lot, x, z), block: (x0, z0, x1, z1) => obBox(lot, x0, z0, x1, z1) });
+          curbBay(lot, -6.2);
+        }
         else if (it) { buildings.push(building(it, lot)); curbBay(lot, -6.2); }
         else emptyLots.push(lot);
       }
@@ -424,49 +428,6 @@ export function buildWorld(scene, sectors, opts = {}) {
   // remaining cells become parks, parking lots or courts
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) if (!cells[j * GW + i]) { slab(i * P, j * P); park(i * P, j * P, rnd); }
 
-
-  /* where people live: one block of flats, or two family houses side by side */
-  function homeLot(it, lot) {
-    const r = rng(hash(it.title)), add = (mat, geo, x, y, z, ry = 0) => S.add(mat, geo, lot.M.clone().multiply(M4(x, y, z, ry)));
-    const paint = () => ['#f2e2c4', '#e9c7b0', '#cfe0d0', '#f4ead8', '#d8d4ea', '#c9dcec'][r() * 6 | 0];
-    const white = col('#fbfaf7'), glass = col('#5d7fa6', { roughness: .2 }), wood = col('#7a5236'), path = col('#c9c9c4'), rail = col('#2b2f36');
-    add(col('#7cab58'), box(20.6, .04, 19), 0, GRASS + .01, -3.4);
-    const pane = (x, y, z) => { add(white, box(1.35, 1.35, .1), x, y, z); add(glass, box(1.1, 1.1, .14), x, y, z + .02); };
-    const name = (x, y, z, width) => {
-      const t = T.signTex(it.title, it.sector.color, false), m = new THREE.Mesh(new THREE.PlaneGeometry(width, width * 112 / 512), std('home' + it.title, { map: t }));
-      const p = toWorld(lot, x, z); m.position.set(p.x, y, p.z); m.rotation.y = lot.ry; root.add(m);
-    };
-    if (it.home === 'flats') {
-      const floors = 4 + (r() * 3 | 0), H = floors * 3;
-      add(col(paint()), box(15, H, 9), 0, GRASS + H / 2, -6.5);
-      add(col('#8a4a34'), box(15.5, .5, 9.5), 0, GRASS + H + .25, -6.5);
-      for (let f = 0; f < floors; f++) for (const x of [-5.6, -2.6, 2.6, 5.6]) {
-        pane(x, GRASS + f * 3 + 1.8, -2);
-        if (f) { add(path, box(2.3, .12, .9), x, GRASS + f * 3 + .6, -1.55); add(rail, box(2.3, .08, .08), x, GRASS + f * 3 + 1.45, -1.15); for (const s of [-1, 0, 1]) add(rail, box(.07, .85, .07), x + s * 1.1, GRASS + f * 3 + 1.05, -1.15); }
-      }
-      add(wood, box(1.8, 2.4, .14), 0, GRASS + 1.2, -2); add(white, box(3, .15, 1.2), 0, GRASS + 2.65, -1.4);
-      add(path, box(2.2, .05, 8), 0, GRASS + .04, 2);
-      for (const x of [-3.5, 3.5]) add(col('#d8dde6'), box(1.6, 1, 1.6), x, GRASS + H + 1, -7);
-      name(0, GRASS + 3.4, -1.35, 5);
-      obBox(lot, -7.5, -11, 7.5, -2);
-      lotTrees(lot, r, 2);
-    } else {
-      for (const s of [-1, 1]) {
-        const x = s * 4.9;
-        add(col(paint()), box(7, 3.2, 7), x, GRASS + 1.6, -6);
-        const roof = cyl(1, 1, 7.8, 3); roof.rotateX(Math.PI / 2); roof.rotateZ(Math.PI); roof.scale(8 / 1.732, 2.6 / 1.5, 1);
-        add(col(['#8a4a34', '#5b6b4a', '#6b4f7a', '#3f5a72'][r() * 4 | 0], { flatShading: true }), roof, x, GRASS + 3.2 + 2.6 / 3, -6);
-        add(wood, box(1.1, 2.1, .14), x, GRASS + 1.05, -2.45);
-        for (const k of [-1, 1]) pane(x + k * 2.2, GRASS + 1.8, -2.48);
-        add(col('#8d857b'), box(.7, 1.8, .7), x + 2, GRASS + 4.6, -7);
-        add(path, box(1.4, .05, 8.6), x, GRASS + .04, 1.9);
-        for (let k = 0; k < 5; k++) { const fx = x + s * -2.6 + s * k * 1.3; if (Math.abs(fx - x) > 1) add(white, box(.12, .8, .12), fx, GRASS + .4, 3.4); }
-        obBox(lot, x - 3.5, -9.5, x + 3.5, -2.5);
-      }
-      name(0, GRASS + 1.6, 3, 3.6); add(wood, box(.12, 1.4, .12), 0, GRASS + .7, 2.9);
-      lotTrees(lot, r, 1);
-    }
-  }
 
   function building(it, lot) {
     const r = rng(hash(it.id + it.title)), accent = it.sector.color, f = it.floors, style = it.style;
