@@ -1,7 +1,7 @@
 /* The countryside: a mountain with a road up to a summit viewpoint, a level crossing over the railway,
    two lakes with ducks, pines on the slopes and a far-off mountain range. The layout comes from terrain.js. */
 import * as THREE from 'three';
-import { Batch, M4, box, cyl, col, std, rng } from './world.js';
+import { Batch, M4, box, cyl, col, std, rng, outskirts } from './world.js';
 import { makePerson, animatePerson, sitLegs } from './people.js';
 import * as T from './textures.js';
 
@@ -197,7 +197,8 @@ export function createNature(scene, world) {
   const fr = rng(31);
   for (let k = 0; k < 14; k++) {
     const a = k / 14 * Math.PI * 2 + fr() * .2, d = 560 + fr() * 160, x = cityC.x + Math.cos(a) * d, z = cityC.z + Math.sin(a) * d;
-    if (Math.hypot(x - cx, z - cz) < R + 120) continue;
+    const E = outskirts(b).everest;
+    if (Math.hypot(x - cx, z - cz) < R + 120 || Math.hypot(x - E.x, z - E.z) < E.r + 230) { fr(); fr(); continue; }
     const h = 90 + fr() * 120, rad = 110 + fr() * 90, g = new THREE.ConeGeometry(rad, h, 7 + (k % 3), 1); g.translate(0, h / 2 - 2, 0);
     S.add(farRock, g, M4(x, 0, z, fr() * 6));
     const sh = h * .3, sg = new THREE.ConeGeometry(rad * .3 + .5, sh, 7 + (k % 3), 1); sg.translate(0, h - 2 - sh / 2 + .4, 0); S.add(snow, sg, M4(x, 0, z, 0));

@@ -75,7 +75,7 @@ const DESIGN = {
 
 /* Exterior-only landmarks: [width, height, depth, wall, roof trim, sign, sign colour] */
 const LANDMARK = {
-  hospital: [17, 10, 11, '#f4f4f2', '#c9ced4', '✚ HOSPITAL', '#1d6fd1'],
+  hospital: [16, 10, 11, '#f4f4f2', '#c9ced4', '✚ HOSPITAL', '#1d6fd1'],
   bank: [14, 9, 10, '#f4f4f2', '#dfe3e8', 'BANK', '#d9a300'],
   market: [16, 6, 11, '#2b2f36', '#4a5160', 'FOOD MARKET', '#d62828'],
   hotel: [13, 14, 10, '#f3ead8', '#7a5236', 'HOTEL', '#4a2c1a'],
@@ -129,6 +129,26 @@ export function createPlaces(scene, world) {
     if (kind === 'flowers') { add(std('pl-aw', { map: T.awningTex('#2f8fbf') }), box(w, .12, 1.6), 0, GRASS + 3.1, -.3, 0, .35); for (let i = 0; i < 8; i++) { const x = -3.8 + i * 1.08; if (Math.abs(x) < 1) continue; add(col('#c2603a'), box(.5, .4, .5), x, GRASS + .2, 0); add(col(['#ec4899', '#f4c430', '#e8483b', '#8b5cf6'][i % 4]), new THREE.IcosahedronGeometry(.34, 0), x, GRASS + .65, 0); } }
     if (kind === 'police') { add(col('#e11d48', { emissive: '#e11d48' }), box(.9, .3, .4), -.5, top + .65, -1.6); add(col('#2563eb', { emissive: '#2563eb' }), box(.9, .3, .4), .5, top + .65, -1.6); }
     k.solid(-w / 2, -1 - d, w / 2, -.9);
+    const hw = Math.min(w / 2, 8);
+    garage(k, lot, text, hw, -1, col(wall), col(trim));
+    { const p = k.W(0, .4); doors.push({ x: p.x, z: p.z, title: text.replace('✚ ', ''), body: 'Welcome. Take a seat in the lounge while you wait.' }); }
+  }
+
+  /* a garage on the inner side of a building: the door rolls up when a car comes near */
+  const garages = [], doors = [];
+  function garage(k, lot, name, hx, z1, wall, trim) {
+    const sg = lot.b > 0 ? 1 : -1, a = Math.sign(lot.ox - Math.round(lot.ox / 58) * 58), s = a ? -a * sg : 1;   // towards the block's middle
+    const w = a ? Math.min(3, 10.95 - hx) : 3, mid = s * (hx + w / 2), D = 7, H = 3;
+    const obox = (x0, z0, x1, z3) => { const p = k.W(x0, z0), q = k.W(x1, z3); return world.obstacles.box(Math.min(p.x, q.x), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.z, q.z)); };
+    k.add(col('#9a9c9f'), box(w, .04, D + 8), mid, GRASS + .03, z1 - D / 2 + 4);
+    k.add(wall, box(w, H, .15), mid, H / 2, z1 - D); obox(mid - w / 2, z1 - D - .1, mid + w / 2, z1 - D + .1);
+    k.add(wall, box(.12, H, D), s * (hx + w), H / 2, z1 - D / 2); obox(s * (hx + w) - .06, z1 - D, s * (hx + w) + .06, z1);
+    k.add(trim, box(w + .2, .25, D + .2), mid, H + .12, z1 - D / 2);
+    k.add(trim, box(w, .4, .2), mid, H - .2, z1);
+    const door = new THREE.Mesh(box(w - .1, H - .4, .08), std('pl-garage', { map: T.garageTex(), roughness: .6 })); door.position.set(mid, GRASS + (H - .4) / 2, z1); k.grp.add(door);
+    const ob = obox(mid - w / 2, z1 - .1, mid + w / 2, z1 + .1), c = k.W(mid, z1), i0 = k.W(mid - w / 2, z1 - D), i1 = k.W(mid + w / 2, z1 - .5);
+    const g = { name, door, gh: H - .4, t: 0, x: c.x, z: c.z, bay: { x0: Math.min(i0.x, i1.x), x1: Math.max(i0.x, i1.x), z0: Math.min(i0.z, i1.z), z1: Math.max(i0.z, i1.z) } };
+    ob.door = g; garages.push(g);
   }
 
   /* ---------- walk-in buildings: the four offices and the restaurant ---------- */
@@ -306,6 +326,14 @@ export function createPlaces(scene, world) {
       room.counter = W(0, -8.4);
     }
     if (!hall && kind !== 'burgers') for (const s of [-1, 1]) coffeeTable(s * 5.4, -3);
+    if (kind !== 'burgers') {   // reception, just inside the door
+      const x = hall ? -2.6 : -2.8, z = hall ? 3.4 : -3.2;
+      add(col('#8a5a36'), box(1.8, 1, .6), x, F0 + .5, z); add(white, box(2, .07, .75), x, F0 + 1.03, z); add(accent, box(1.8, .12, .05), x, F0 + .7, z + .32);
+      solid(x - 1, z - .9, x + 1, z + .4);
+      sign(grp, 'RECEPTION', D.accent, 1.9, x, F0 + 2.5, z - .2);
+      folks.push({ g: person({ shirt: '#2b3650', skin: '#e0ac85', hair: '#2a1a12', style: 'long', pants: '#1f2329' }, x, F0, z - .55, 0, 1), sit: false, t: 3 });
+    }
+    if (!hall) garage(k, lot, title, hx, z1, wall, trim);   // shortcut: the two halls fill their block up to the sidewalk, so no side garage; needs a narrower hall
     // cars hit the whole building; people use the walls above instead
     k.solid(-hx - .3, Z0 - .3, hx + .3, z1 + .2).ws = true;
   }
@@ -325,6 +353,7 @@ export function createPlaces(scene, world) {
   }
 
   for (const p of world.places) p.kind === 'plot' ? plot(p) : LANDMARK[p.kind] ? landmark(p.kind, p.lot) : walkIn(p.kind, p.lot, p.title);
+  { const sv = world.services.find(s => s.type === 'workspace'), k = kit(sv.lot); garage(k, sv.lot, sv.label, 8, -2, col('#f6ead9'), col('#5f9e92')); }
   S.build(root);
 
   /* ---------- queries used by main.js (walking) ---------- */
@@ -342,7 +371,7 @@ export function createPlaces(scene, world) {
     }
   }
   return {
-    rooms, agents, nightMats, collide, where: roomAt,
+    garages, doors, rooms, agents, nightMats, collide, where: roomAt,
     footY: (x, z) => roomAt(x, z) ? F0 : null,
     chairNear: (x, z) => chairs.find(ch => !ch.taken && Math.hypot(ch.x - x, ch.z - z) < 1.4),
     agentNear: (x, z) => agents.find(a => Math.hypot(a.x - x, a.z - z) < 1.9 && roomAt(a.x, a.z) === roomAt(x, z)),

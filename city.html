@@ -72,6 +72,8 @@
   <li>Order at the ☕ drive-thru window for a short boost</li>
   <li><kbd>V</kbd> or 🚗 changes your car and paint (also at 🅿 My Garage), <kbd>N</kbd> toggles night</li>
   <li><kbd>F</kbd> gets out of the car and walks: W/S to walk, A/D or drag to turn, Shift to run, <kbd>E</kbd> to interact</li>
+  <li>Press <kbd>F</kbd> beside <b>any parked car</b> to drive it. Press <kbd>E</kbd> at a building to visit its reception and lounge</li>
+  <li>Drive or walk south to the farmland and Green Village (say hello to Arshee), north through the pine forest to <b>Everest base camp</b>, where <kbd>E</kbd> starts the expedition game</li>
   <li>On foot: order at the café counter and sit on the patio, catch the train at a 🚉 station</li>
   <li>In a taxi, <kbd>T</kbd> starts taxi jobs: follow the green beam, stop next to the passenger, drive to the gold beam</li>
   <li>Visit the 🤖 Agent District on foot and press <kbd>E</kbd> to meet each agent; order food at 🍔 Burgers. Press <kbd>J</kbd> or 📋 to give an office a task; the finished report lands on the shelf in your Workspace Café. Hit someone or crash into a car and the police come: escape for 60 seconds or pay a $10 fine</li>
@@ -87,6 +89,16 @@
   <form id="task-form"><select id="task-office" aria-label="Office"></select><input id="task-text" maxlength="140" required placeholder="What should they do?" aria-label="Task"><button class="btn">Give task</button></form>
   <ul id="task-list"></ul>
   <div id="task-files"></div>
+</dialog>
+
+<dialog id="everest" aria-labelledby="ev-h">
+  <div class="hd"><h2 id="ev-h">🏔️ Everest expedition</h2><button id="ev-x" class="chip" aria-label="Close">✕</button></div>
+  <p class="mut">Reach 8849 m and get back to Base Camp alive. Acclimatise, watch the weather, mind your oxygen and start the summit push at night.</p>
+  <div id="ev-stats"></div><p id="ev-info"></p>
+  <p id="ev-end" role="status"></p>
+  <div class="ev-acts"><button class="btn" data-a="climb">⬆️ Climb</button><button class="btn ghost" data-a="rest">⛺ Sleep</button><button class="btn ghost" data-a="acclimatise">🫁 Acclimatise</button><button class="btn ghost" data-a="wait">🌬️ Wait a day</button><button class="btn ghost" data-a="o2">😮‍💨 Oxygen on/off</button><button class="btn ghost" data-a="down">⬇️ Turn back</button><button class="btn ghost" id="ev-new">↺ New expedition</button></div>
+  <ol id="ev-log"></ol>
+  <details><summary>Route</summary><ul id="ev-route"></ul></details>
 </dialog>
 
 <div id="fade"></div>

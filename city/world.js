@@ -18,6 +18,27 @@ export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 export const cyl = (rt, rb, h, n = 10) => new THREE.CylinderGeometry(rt, rb, h, n);
 /* farmland south of the railway (farms.js builds it; the forest keeps clear of it) */
 export const farmArea = b => ({ x0: b.x0 + 4, x1: b.x1 - 4, z0: b.z1 + 24, z1: b.z1 + 124 });
+/* everything outside the city that is not the mountain road or the lakes: farm road, village, north forest, Everest (outskirts.js builds it) */
+export const outskirts = b => {
+  const A = farmArea(b), vx = A.x0 + (A.x1 - A.x0) / 2, mid = (b.x0 + b.x1) / 2;
+  const turbineGap = x => { const t = ((x - b.x0 - 10) % 48 + 48) % 48; return Math.min(t, 48 - t); };
+  const nx = Array.from({ length: 20 }, (_, i) => i * P - 29).filter(x => x > b.x0 && x < b.x1 && turbineGap(x) > 7).sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid))[0];
+  const village = { x0: vx - 62, x1: vx + 62, z0: b.z1 + 136, z1: b.z1 + 196, zc: b.z1 + 166 };
+  const forest = { x0: b.x0 - 30, x1: b.x1 + 30, z0: b.z0 - 225, z1: b.z0 - 62 };
+  const camp = { x: nx, z: b.z0 - 256 }, everest = { x: nx, z: b.z0 - 478, r: 200, h: 250 };
+  const lane = A.z0 + 5;
+  const inR = (r, x, z, p = 0) => x > r.x0 - p && x < r.x1 + p && z > r.z0 - p && z < r.z1 + p;
+  const roads = [
+    { x0: vx - 3, x1: vx + 3, z0: b.z1 - 4, z1: village.zc + 3 }, { x0: A.x0, x1: A.x1, z0: lane - 3, z1: lane + 3 },
+    { x0: village.x0 + 4, x1: village.x1 - 4, z0: village.zc - 3.5, z1: village.zc + 3.5 }, { x0: nx - 3.5, x1: nx + 3.5, z0: camp.z - 6, z1: b.z0 + 4 }];
+  const base = { x0: camp.x - 26, x1: camp.x + 26, z0: camp.z - 18, z1: camp.z + 16 };
+  return {
+    A, vx, nx, lane, village, forest, camp, everest, roads, base,
+    drive: (x, z) => roads.some(r => inR(r, x, z)),
+    walk: (x, z) => roads.some(r => inR(r, x, z, 1)) || [A, village, forest, base].some(r => inR(r, x, z)),
+    noTree: (x, z) => roads.some(r => inR(r, x, z, 3)) || inR(village, x, z, 4) || inR(base, x, z, 3) || Math.hypot(x - everest.x, z - everest.z) < everest.r + 4
+  };
+};
 const lighten = (hex, k) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
 
 /* Material cache */
@@ -299,7 +320,15 @@ export function buildWorld(scene, sectors, opts = {}) {
   const roofGrey = col('#a8acb1'), slate = col('#4a5160'), roofMat = col('#4a5160', { flatShading: true }), asphalt = col('#3d4046', { roughness: .95 }), sidewalk = col('#d8d8d3'), grass = col('#79c043');
   const lineMat = col('#f4f4f4', { roughness: .7 }), glassMat = std('glassW', { color: '#7aa7d6', roughness: .15, metalness: .3, emissive: '#ffcf7a', emissiveIntensity: 0 });
   const bayWall = col('#c3c6ca'), bayFloor = col('#9a9c9f'), warmLit = std('warmLit', { color: '#ffe2ad', emissive: '#ffd089', emissiveIntensity: .25 });
-  const places = [], benches = [], services = [], emptyLots = [], signMats = [], spaces = [];
+  const places = [], benches = [], services = [], emptyLots = [], signMats = [], spaces = [], parked = [];
+  const bayR = rng(5150);
+  /* a kerbside parking bay in front of a lot, mostly taken; x is lot-local and clear of the garage and the crossings */
+  const curbBay = (lot, x) => {
+    const p = toWorld(lot, x, 10.15), h = lot.b > 0 ? Math.PI / 2 : -Math.PI / 2;
+    for (const [dx, dz, bw, bd] of [[-2.7, 0, .12, 1.9], [2.7, 0, .12, 1.9], [0, -.95, 5.5, .12]]) S.add(col('#f4f4f4'), box(bw, .02, bd), M4(p.x + dx, .04, p.z + dz * lot.b));
+    if (bayR() < .55) parked.push({ x: p.x, z: p.z, y: 0, h, color: randomCarColor(bayR), type: randomCarType(bayR) });
+    else spaces.push({ x: p.x, z: p.z, h });
+  };
   const garageMat = std('garage', { map: T.garageTex(), roughness: .6 });
   const interior = new THREE.MeshBasicMaterial({ color: '#15171b' }), warm = new THREE.MeshBasicMaterial({ color: '#ffd89a' });
   const helipad = std('helipad', { map: T.helipadTex(), roughness: .8 }), solar = std('solar', { map: T.solarTex(), roughness: .3, metalness: .4 });
@@ -360,15 +389,15 @@ export function buildWorld(scene, sectors, opts = {}) {
       const cx = i * P, cz = j * P; slab(cx, cz);
       if (sec.reserve && n > 0) {   // blocks after the first: two half-block halls, or a fenced plot
         plots++;
-        if (sec.items[n] && sec.items[n].hall) { while (sec.items[n] && sec.items[n].hall) { const h = sec.items[n++]; places.push({ kind: h.place, lot: lotPlace(cx, cz, 0, h.hall), title: h.title }); } }
+        if (sec.items[n] && sec.items[n].hall) { while (sec.items[n] && sec.items[n].hall) { const h = sec.items[n++], lot = lotPlace(cx, cz, 0, h.hall); places.push({ kind: h.place, lot, title: h.title }); curbBay(lot, -9); } }
         else places.push({ kind: 'plot', cx, cz, n: plots });
         continue;
       }
       for (const [a, b] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
         const lot = lotPlace(cx, cz, a, b), it = sec.items[n++];
-        if (it && it.place) places.push({ kind: it.place, lot, title: it.title });
+        if (it && it.place) { places.push({ kind: it.place, lot, title: it.title }); curbBay(lot, 6.2 * a * b); }
         else if (it && it.service) serviceLot(it.service, lot, it);
-        else if (it) buildings.push(building(it, lot));
+        else if (it) { buildings.push(building(it, lot)); curbBay(lot, -6.2); }
         else emptyLots.push(lot);
       }
     }
@@ -682,9 +711,7 @@ export function buildWorld(scene, sectors, opts = {}) {
         S.add(lineMat, plane, M4(x - 1.8, GRASS + .05, z, 0, 0, 0, .15, 1, 6));
         if (r() >= .7) spaces.push({ x, z, h: row > 0 ? 0 : Math.PI, lot: true });
         else {
-          const car = makeCar(randomCarColor(r), { type: randomCarType(r) });
-          S.addObject(car, M4(x, GRASS, z, row > 0 ? 0 : Math.PI));
-          obstacles.box(x - 1.1, z - 2.3, x + 1.1, z + 2.3);
+          parked.push({ x, z, y: GRASS, h: row > 0 ? 0 : Math.PI, color: randomCarColor(r), type: randomCarType(r) });
         }
       }
       for (let k = 0; k < 6; k++) T_.push([cx - 17 + k * 6.8, cz, 1]);
@@ -724,6 +751,7 @@ export function buildWorld(scene, sectors, opts = {}) {
     if (x > sx0 - 14 && x < sx1 + 14 && z > sz0 - 14 && z < sz1 + 14) continue;
     if (z < sz0 - 20 && z > sz0 - 60) continue;          // keep the turbine strip open
     if (NP && NP.keepOut(x, z)) continue;                // countryside roads, lakes, the viewpoint
+    if (outskirts({ x0: sx0, z0: sz0, x1: sx1, z1: sz1 }).noTree(x, z)) continue;
     { const F = farmArea({ x0: sx0, z0: sz0, x1: sx1, z1: sz1 }); if (x > F.x0 - 6 && x < F.x1 + 6 && z > F.z0 - 6 && z < F.z1 + 6) continue; }
     trees.push([x, z, 1 + fr() * .9]);
   }
@@ -761,5 +789,5 @@ export function buildWorld(scene, sectors, opts = {}) {
   const onSlab = (x, z) => { const b = blockAt(x, z); if (!b) return false; return Math.abs(x - b.i * P) < HALF && Math.abs(z - b.j * P) < HALF; };
   const night = { facades: Object.values(mFacade), glass: glassMat, lamp: lampMat, warm: warmLit, signs: signMats, hl: std('hl', { color: '#fff7d6', emissive: '#fff1b8', emissiveIntensity: .6 }), tl: std('tl', { color: '#c81e1e', emissive: '#c81e1e', emissiveIntensity: .4 }) };
   const blocks = []; for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) blocks.push({ x: i * P, z: j * P, sector: cells[j * GW + i] });
-  return { root, places, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night, spaces, HALF, ROAD, nature: NP };
+  return { root, places, buildings, districts, obstacles, turbines, GW, GH, bounds: { x0: sx0, z0: sz0, x1: sx1, z1: sz1 }, blockAt, onSlab, cells, services, benches, lampSpots, blocks, night, spaces, parked, HALF, ROAD, nature: NP };
 }

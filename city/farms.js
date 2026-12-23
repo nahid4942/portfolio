@@ -25,6 +25,7 @@ export function createFarms(scene, world) {
       const len = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az), n = Math.ceil(len / 3);
       for (let k = 0; k <= n; k++) S.add(wood, box(.15, 1.1, .15), M4(ax + (bx - ax) * k / n, .55, az + (bz - az) * k / n));
       for (const y of [.45, .85]) S.add(wood, box(.06, .1, len), M4((ax + bx) / 2, y, (az + bz) / 2, ry));
+      world.obstacles.box(Math.min(ax, bx) - .1, Math.min(az, bz) - .1, Math.max(ax, bx) + .1, Math.max(az, bz) + .1);
     }
   };
   for (let i = 0; i < N; i++) {
@@ -36,6 +37,8 @@ export function createFarms(scene, world) {
     for (const x of [-2.4, 2.4]) S.add(win, box(1.2, 1, .1), M4(hx + x, 2.4, hz - 3.02));
     S.add(col('#7a7a7a'), box(.8, 1.6, .8), M4(hx + 2.5, 5.2, hz + 1));
     const bx = hx + 15, bz = hz + 2;
+    world.obstacles.box(hx - 4, hz - 3, hx + 4, hz + 3); world.obstacles.box(bx - 5, bz - 7, bx + 5, bz + 7);
+    for (let k = 0; k < 2; k++) world.obstacles.circle(bx + 8 + k * 4.2, bz + 2 - k, 1.8);
     S.add(red, box(10, 6, 14), M4(bx, 3, bz)); S.add(roofD, prism(11, 3.6, 15), M4(bx, 6, bz));
     S.add(white, box(4.4, 4.4, .12), M4(bx, 2.2, bz - 7.04));
     for (const s of [-1, 1]) S.add(white, box(.25, 4.4, .14), M4(bx, 2.2, bz - 7.06, 0, 0, s * .78, 1, 1.35, 1));
