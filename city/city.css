@@ -145,7 +145,7 @@ kbd{display:inline-block;min-width:22px;padding:2px 6px;border-radius:6px;backgr
 #chase{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:linear-gradient(90deg,#b91c1c,#1d4ed8);color:#fff;border-radius:99px;padding:9px 18px;font-weight:800;font-size:14px;box-shadow:0 8px 24px rgba(15,23,42,.3);animation:siren 1s infinite;pointer-events:none;white-space:nowrap}
 #chase span{font-weight:600;opacity:.9}
 @keyframes siren{50%{background:linear-gradient(90deg,#1d4ed8,#b91c1c)}}
-#taxi{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);background:#f4c430;color:#1f2329;border-radius:14px;padding:9px 16px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(15,23,42,.25);pointer-events:none;white-space:nowrap}
+#taxi,#job{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);background:#f4c430;color:#1f2329;border-radius:14px;padding:9px 16px;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(15,23,42,.25);pointer-events:none;white-space:nowrap}
 #taxi .late{color:#b91c1c;font-weight:800}
 #cafe-list button[disabled]{opacity:.45;cursor:not-allowed}#cafe-list em{font-style:normal;color:#6b4226;margin-left:4px}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .5s;z-index:9}#fade.on{opacity:1}
@@ -179,7 +179,7 @@ kbd{display:inline-block;min-width:22px;padding:2px 6px;border-radius:6px;backgr
   #chase{top:96px;left:14px;transform:none;font-size:12px;max-width:calc(100vw - 168px);white-space:normal}
   #toast{left:14px;top:140px;transform:translate(0,-20px);max-width:calc(100vw - 168px);text-align:left;font-size:13px;padding:9px 14px;border-radius:14px}
   #toast.on{transform:none}
-  #taxi{bottom:150px;font-size:12px;white-space:normal;max-width:90vw;text-align:center}
+  #taxi,#job{bottom:150px;font-size:12px;white-space:normal;max-width:90vw;text-align:center}
   #love-hud{bottom:150px;font-size:12px}#love-hud span{display:none}
 }
 @media (max-width:760px){#touch button{width:56px;height:56px;font-size:20px}#touch .gas{width:66px;height:66px}#touch .e{width:48px;height:48px;font-size:15px}#touch>div{gap:6px}}
@@ -232,7 +232,7 @@ kbd{display:inline-block;min-width:22px;padding:2px 6px;border-radius:6px;backgr
   #chase:not([hidden])~#toast{top:80px}
   #view span{display:none}
   #radio{top:44px;bottom:auto;left:auto;right:calc(var(--sr) + 190px);padding:5px 9px;max-width:160px}#radio b{font-size:10px}#radio span{display:none}
-  #svc,#taxi,#love-hud{bottom:calc(var(--sb) + 8px);font-size:11px;padding:6px 12px;max-width:calc(100vw - 2*var(--sl) - 520px);white-space:normal;text-align:center}
+  #svc,#taxi,#job,#love-hud{bottom:calc(var(--sb) + 8px);font-size:11px;padding:6px 12px;max-width:calc(100vw - 2*var(--sl) - 520px);white-space:normal;text-align:center}
   #parked{top:44px;bottom:auto;padding:6px 12px;font-size:12px}#parked span{display:none}
   #love-hud span{display:none}
   /* controls: steering bottom-left, pedals bottom-right, inside the notch and home bar */

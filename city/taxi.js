@@ -75,7 +75,7 @@ export function createTaxi(scene, world, hooks) {
       const d = Math.hypot(car.x - job.dest.x, car.z - job.dest.z), left = job.limit - job.t;
       hooks.panel(`🚕 To <b>${job.dest.name}</b> · ${Math.round(d)} m · <span class="${left < 0 ? 'late' : ''}">${left < 0 ? 'late ' + fmt(-left) : fmt(left)}</span>`);
       if (d < 9 && slow) {
-        const base = 6 + job.dist * .05, tip = left > 0 ? base * .3 * Math.min(1, left / job.limit * 2) : 0, fare = Math.max(4, Math.round(base + tip - job.hits * 3));
+        const base = 15 + job.dist * .12, tip = left > 0 ? base * .3 * Math.min(1, left / job.limit * 2) : 0, fare = Math.max(10, Math.round(base + tip - job.hits * 3));
         const stars = Math.max(1, Math.min(5, 5 - job.hits - (left < 0 ? 2 : 0)));
         hooks.pay(fare, `🚕 Fare paid: <b>+$${fare}</b> ${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`);
         rider.position.set(car.x + Math.cos(car.h) * 2.2, .18, car.z - Math.sin(car.h) * 2.2); rider.visible = true; job.st = 'leave'; job.t = 0; dropBeam.visible = false;

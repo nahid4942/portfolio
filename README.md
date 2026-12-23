@@ -26,6 +26,8 @@ A drivable low-poly city built from the same portfolio data as `index.html`.
 
 Press `J` (or 📋) to give any office a task. Its agents leave their break, work at their desks, carry the file to the next one, and the last walks the report to the shelf in the Workspace Café, where `E` opens it. The work is simulated: no AI is called.
 
+Earn money as a taxi driver or as a server at the Workspace Café; the Bank on Market Street lends it (`city/bank.js`, checked by `node city/bank.test.mjs`).
+
 Every building has a kerbside parking bay, and `F` beside any parked car drives it away. `E` at a building opens its reception and lounge, where the big screen shows that project (or commits per repository for GitHub). Offices, shops and the café also have a garage. South of the city a road leads through the farmland to Green Village and Arshee's house; north, through the pine forest to Everest base camp and the expedition game (`city/everest.js`, rules checked by `node city/everest.test.mjs`).
 - **Market Street.** Hospital, bank, food market, hotel, barber, flower shop, police station and a walk-in burger restaurant where you can order and sit.
 - **Sound and radio.** All sound is generated in the browser: engine, horn (`G` or 📯), crashes, the train, the crossing bell, and outside ambience (city hum, birds by day, crickets at night, wind on the mountain, water by the lakes). `Q` (or 📻) cycles five radio stations in the car: lo-fi, synthwave, jazz, classical and a news station that reads your portfolio headlines aloud. 🔊 mutes everything.
