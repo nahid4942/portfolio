@@ -4,7 +4,7 @@
    Lot-local coordinates: x across the lot, +z towards the road. Floors: ground .25, upper U. */
 import * as THREE from 'three';
 import { Batch, M4, box, cyl, col, std, DRINKS, GRASS } from './world.js';
-import { makePerson, animatePerson } from './people.js';
+import { makePerson, animatePerson, sitLegs } from './people.js';
 import * as T from './textures.js';
 
 const F0 = .25, U = 3.9, X0 = -8, X1 = 8, Z0 = -12, Z1 = -2, XM = 1;
@@ -74,6 +74,10 @@ export function createWorkspace(scene, world, sv, opts = {}) {
   };
   for (const [x, z] of [[-7.4, -1.2], [-.8, -1.2], [7.4, -1.2]]) plant(x, z, GRASS, 1.2);
   add(pot, box(3.2, .5, .6), -6, GRASS + .25, -1.25); for (let k = 0; k < 6; k++) add(k % 2 ? leaf : leaf2, new THREE.IcosahedronGeometry(.3, 0), -7.3 + k * .52, GRASS + .62, -1.25);
+
+  // the report shelf the offices deliver to, against the divider wall
+  add(woodDk, box(.5, 2.2, 2), XM - .3, F0 + 1.1, -5.9);
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 7; k++) add(col(['#f4c430', '#2f6fd6', '#e8483b', '#3fa34d'][(r + k) % 4]), box(.12, .4, .18), XM - .56, F0 + .35 + r * .5, -6.65 + k * .25);
 
   /* ---------- stairs ---------- */
   const steps = 16, run = (ST.zb - ST.zt) / steps;
@@ -184,7 +188,7 @@ export function createWorkspace(scene, world, sv, opts = {}) {
   let li = 0;
   for (const ch of chairs) if (ch.npc) {
     const p = makePerson(looks[li++ % looks.length]); p.position.set(ch.x, ch.y - .72, ch.z); p.rotation.y = ch.ry; root.add(p);
-    animatePerson(p, 0, 0, { armL: .5, armR: ch.npc === 'cup' ? 1.3 : .9 }); p.getObjectByName('legL').rotation.x = p.getObjectByName('legR').rotation.x = 1.5;
+    animatePerson(p, 0, 0, { armL: .5, armR: ch.npc === 'cup' ? 1.3 : .9 }); sitLegs(p);
     ch.taken = p; folks.push({ g: p, kind: ch.npc, t: Math.random() * 6 });
   }
 
@@ -205,6 +209,7 @@ export function createWorkspace(scene, world, sv, opts = {}) {
   const circles = [[0, -6.2, -3.3, .6], [0, -1.4, -3.3, .6], [0, -3.8, -6.6, .6], [1, 3.4, -5.2, .6]];
   for (const [x, z] of [[-7.4, -1.2], [-.8, -1.2], [7.4, -1.2]]) world.obstacles.circle(W(x, z).x, W(x, z).z, .5);
   for (const [x, z] of [[2.2, -2.5], [6.6, -2.5], [7.5, -4.6], [7.5, -7.4], [.3, -6.9], [-5.6, -6.5]]) circles.push([1, x, z, .45]);
+  ob(0, XM - .6, -6.9, XM, -4.9);                                                                                   // report shelf
   circles.push([0, -.6, -7.8, .45], [0, -5.6, -11.3, .4], [0, 2, -11.3, .4]);
   // cars hit the whole building; people use the per-floor walls above instead
   { const a = W(X0 - .3, Z0 - .3), b = W(X1 + .3, Z1 + .3); const o = world.obstacles.box(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)); o.ws = true; }
@@ -232,7 +237,8 @@ export function createWorkspace(scene, world, sv, opts = {}) {
     const q = W(p.x, p.z); w.x = q.x; w.z = q.z;
   }
   const chairNear = (x, z, y) => chairs.find(ch => !ch.taken && Math.abs((ch.y - .48) - y) < 1 && Math.hypot(ch.x - x, ch.z - z) < 1.4);
-  const counter = W(-1.4, -8.9), desk = W(4.5, -10.4);
+  const counter = W(-1.4, -8.9), desk = W(4.5, -10.4), shelf = W(-.3, -5.9);
+  const shelfRoute = [W(-3.8, 0), W(-3.8, -4.7), W(-1.6, -5.2), shelf];   // from the street, through the door
   function where(x, z, y) {
     const p = L(x, z); if (!inside(p.x, p.z)) return null;
     if (y > 2) return p.x > XM ? 'terrace' : 'cowork';
@@ -244,10 +250,10 @@ export function createWorkspace(scene, world, sv, opts = {}) {
     for (const f of folks) {
       f.t += dt;
       if (f.kind === 'barista' || f.kind === 'baker') animatePerson(f.g, 0, 0, { armL: .4 + Math.sin(f.t * 2.2) * .25, armR: .7 + Math.sin(f.t * 2.9 + 1) * .3 });
-      else if (f.kind === 'work') { const a = 1.25 + Math.sin(f.t * 14) * .06; animatePerson(f.g, 0, 0, { armL: a, armR: 2.5 - a }); f.g.getObjectByName('legL').rotation.x = f.g.getObjectByName('legR').rotation.x = 1.5; }
+      else if (f.kind === 'work') { const a = 1.25 + Math.sin(f.t * 14) * .06; animatePerson(f.g, 0, 0, { armL: a, armR: 2.5 - a }); sitLegs(f.g); }
       else if (f.kind === 'cup') { f.g.getObjectByName('armR').rotation.x = 1.1 + Math.max(0, Math.sin(f.t * .6)) * .9; }
     }
   }
   const icon = W(-1, -7);
-  return { name: opts.name, stairs: W(-7.1, -3.9), update, footY, collide, chairNear, chairs, counter, desk, where, nightMats, icon, inside: (x, z) => { const p = L(x, z); return inside(p.x, p.z); } };
+  return { name: opts.name, stairs: W(-7.1, -3.9), update, footY, collide, chairNear, chairs, counter, desk, shelf, shelfRoute, where, nightMats, icon, inside: (x, z) => { const p = L(x, z); return inside(p.x, p.z); } };
 }
