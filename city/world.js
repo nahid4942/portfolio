@@ -358,7 +358,12 @@ export function buildWorld(scene, sectors, opts = {}) {
     const r = L.rects[k]; let n = 0, plots = 1;
     for (let j = r.j0; j < r.j0 + r.h; j++) for (let i = r.i0; i < r.i0 + r.w; i++) {
       const cx = i * P, cz = j * P; slab(cx, cz);
-      if (sec.reserve && n >= sec.items.length) { places.push({ kind: 'plot', cx, cz, n: ++plots }); continue; }
+      if (sec.reserve && n > 0) {   // blocks after the first: two half-block halls, or a fenced plot
+        plots++;
+        if (sec.items[n] && sec.items[n].hall) { while (sec.items[n] && sec.items[n].hall) { const h = sec.items[n++]; places.push({ kind: h.place, lot: lotPlace(cx, cz, 0, h.hall), title: h.title }); } }
+        else places.push({ kind: 'plot', cx, cz, n: plots });
+        continue;
+      }
       for (const [a, b] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
         const lot = lotPlace(cx, cz, a, b), it = sec.items[n++];
         if (it && it.place) places.push({ kind: it.place, lot, title: it.title });
