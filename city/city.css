@@ -255,3 +255,11 @@ kbd{display:inline-block;min-width:22px;padding:2px 6px;border-radius:6px;backgr
   #bigmap .card{height:100%;padding:10px;gap:6px}#bigmap .hd .mut{display:none}#bm-list{width:190px}#bm-list button{padding:6px 9px;font-size:12px}
   #lock .card,#love .card{max-height:calc(100vh - 16px);overflow:auto}
 }
+#tasks{margin:auto;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:20px;padding:18px;font-family:var(--f);color:var(--ink)}
+#tasks::backdrop{background:rgba(15,23,42,.45)}
+#tasks .hd{display:flex;justify-content:space-between;align-items:center}
+#task-form{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#task-form select,#task-form input{font:600 14px var(--f);padding:10px;border:1px solid #d5dae1;border-radius:10px}
+#task-form input{flex:1;min-width:180px}
+#task-list,#task-files ol{padding-left:20px;font-size:13px;line-height:1.5}
+#task-files{font-size:14px}#task-files details{margin-top:8px;background:#fffaf3;border-radius:12px;padding:10px;overflow-wrap:anywhere}

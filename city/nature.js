@@ -2,7 +2,7 @@
    two lakes with ducks, pines on the slopes and a far-off mountain range. The layout comes from terrain.js. */
 import * as THREE from 'three';
 import { Batch, M4, box, cyl, col, std, rng } from './world.js';
-import { makePerson, animatePerson } from './people.js';
+import { makePerson, animatePerson, sitLegs } from './people.js';
 import * as T from './textures.js';
 
 export function createNature(scene, world) {
@@ -145,7 +145,7 @@ export function createNature(scene, world) {
   { const a = toCity - .45, x = cx + Math.cos(a) * (summit.r - 1.6), z = cz + Math.sin(a) * (summit.r - 1.6);
     const p = makePerson({ shirt: '#f08a24', pants: '#2b2f36', skin: '#e0ac85', hair: '#6b4423' }); p.position.set(x, TOP + .09, z); p.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)) + Math.PI; root.add(p); tourists.push({ g: p, kind: 'photo' }); }
   { const bn = world.benches[world.benches.length - 1], p = makePerson({ shirt: '#3fa34d', pants: '#1e3a5f', skin: '#7a4b2c', hair: '#111', long: true });
-    p.position.set(bn.x, bn.y - .72, bn.z); p.rotation.y = bn.ry + Math.PI; root.add(p); animatePerson(p, 0, 0, { armL: .5, armR: .5 }); p.getObjectByName('legL').rotation.x = p.getObjectByName('legR').rotation.x = 1.5; tourists.push({ g: p, kind: 'sit' }); }
+    p.position.set(bn.x, bn.y - .72, bn.z); p.rotation.y = bn.ry + Math.PI; root.add(p); animatePerson(p, 0, 0, { armL: .5, armR: .5 }); sitLegs(p); tourists.push({ g: p, kind: 'sit' }); }
 
   /* ---------- lakes: water, shore, reeds, ducks, a pier and a boat ---------- */
   const water = new THREE.MeshStandardMaterial({ color: '#1f7fd1', roughness: .35, metalness: 0, transparent: true, opacity: .93, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });

@@ -45,7 +45,7 @@ export function personGeos() {
   const cap = [[.36, .12, .35, 0, .25, 0], [.36, .2, .08, 0, .1, .15], [.36, .07, .07, 0, .17, -.15]];
   PG = {
     torso: mergeBoxes([[.46, .56, .27, 0, -.02, 0], [.3, .06, .29, 0, .27, 0]]), hips: new THREE.BoxGeometry(.44, .2, .26),
-    leg: new THREE.BoxGeometry(.17, .74, .19).translate(0, -.37, 0), shoe: new THREE.BoxGeometry(.19, .11, .29).translate(0, -.79, -.04),
+    leg: new THREE.BoxGeometry(.17, .44, .19).translate(0, -.2, 0), shin: new THREE.BoxGeometry(.155, .36, .17).translate(0, -.18, 0), shoe: new THREE.BoxGeometry(.19, .11, .29).translate(0, -.39, -.04),
     arm: new THREE.BoxGeometry(.13, .6, .14).translate(0, -.3, 0), hand: new THREE.BoxGeometry(.11, .12, .12).translate(0, -.66, 0),
     head: new THREE.BoxGeometry(.32, .34, .31).translate(0, .04, 0),
     face: mergeBoxes([[.05, .065, .02, -.075, .07, -.16], [.05, .065, .02, .075, .07, -.16], [.09, .022, .02, 0, -.04, -.16]]),
@@ -70,7 +70,8 @@ export function makePerson(o = {}) {
   part(G.hips, o.skirt ? m(o.skirtColor || o.pants) : pants, 0, .82, 0);
   if (o.skirt) part(G.skirt, m(o.pants), 0, .82, 0);
   for (const s of [-1, 1]) {
-    const leg = part(G.leg, o.skirt ? skin : pants, s * .12, .86, 0, s < 0 ? 'legL' : 'legR'); part(G.shoe, shoes, 0, 0, 0, null, leg);
+    const leg = part(G.leg, o.skirt ? skin : pants, s * .12, .86, 0, s < 0 ? 'legL' : 'legR');
+    const shin = part(G.shin, o.skirt ? skin : pants, 0, -.4, 0, s < 0 ? 'shinL' : 'shinR', leg); part(G.shoe, shoes, 0, 0, 0, null, shin);
     const arm = part(G.arm, shirt, s * .3, 1.44, 0, s < 0 ? 'armL' : 'armR'); part(G.hand, skin, 0, 0, 0, null, arm);
   }
   const head = part(G.head, skin, 0, 1.64, 0, 'head');
@@ -78,9 +79,15 @@ export function makePerson(o = {}) {
   part(G.hair[o.style || (o.long ? 'long' : 'short')], hair, 0, 0, 0, null, head);
   return g;
 }
+/* a knee bends while its leg swings forward */
+const knee = (phase, amp) => -Math.max(0, Math.cos(phase)) * amp * 1.6;
+export function sitLegs(g) { for (const s of ['L', 'R']) { g.getObjectByName('leg' + s).rotation.x = 1.5; g.getObjectByName('shin' + s).rotation.x = -1.5; } }
+/* turn towards a heading the short way round, instead of snapping */
+export const turnTo = (h, to, dt) => h + Math.atan2(Math.sin(to - h), Math.cos(to - h)) * Math.min(1, dt * 10);
 export function animatePerson(g, phase, amp, extra = {}) {
   const s = Math.sin(phase) * amp, n = k => g.getObjectByName(k);
   n('legL').rotation.x = s; n('legR').rotation.x = -s;
+  n('shinL').rotation.x = knee(phase, amp); n('shinR').rotation.x = knee(phase + Math.PI, amp);
   n('armL').rotation.x = extra.armL ?? -s * .8; n('armR').rotation.x = extra.armR ?? s * .8;
 }
 
@@ -169,7 +176,7 @@ export function createPeople(scene, world, hooks = {}) {
   };
   const im = (g, n, m = mat()) => { const x = new THREE.InstancedMesh(g, m, Math.max(1, n)); x.castShadow = true; x.frustumCulled = false; x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(x); return x; };
   const M = {
-    torso: im(G.torso, N), hips: im(G.hips, N), legs: im(G.leg, N * 2), shoes: im(G.shoe, N * 2), arms: im(G.arm, N * 2), hands: im(G.hand, N * 2),
+    torso: im(G.torso, N), hips: im(G.hips, N), legs: im(G.leg, N * 2), shins: im(G.shin, N * 2), shoes: im(G.shoe, N * 2), arms: im(G.arm, N * 2), hands: im(G.hand, N * 2),
     head: im(G.head, N), face: im(G.face, N, new THREE.MeshStandardMaterial({ color: '#1f2329', roughness: .6 })), skirt: im(G.skirt, N), bag: im(G.bag, N),
     hair_short: im(G.hair.short, N), hair_long: im(G.hair.long, N), hair_pony: im(G.hair.pony, N), hair_bun: im(G.hair.bun, N),
     cup: im(geo.cup, N, new THREE.MeshStandardMaterial({ color: '#f5f1ea', roughness: .6 })),
@@ -181,7 +188,7 @@ export function createPeople(scene, world, hooks = {}) {
     for (const st of ['short', 'long', 'pony', 'bun']) M['hair_' + st].setColorAt(i, c.set(p.hair));
     M.bag.setColorAt(i, c.set(p.bag || '#000'));
     for (const s of [0, 1]) {
-      M.legs.setColorAt(i * 2 + s, c.set(p.skirt ? p.skin : p.pants)); M.arms.setColorAt(i * 2 + s, c.set(p.shirt));
+      M.legs.setColorAt(i * 2 + s, c.set(p.skirt ? p.skin : p.pants)); M.shins.setColorAt(i * 2 + s, c.set(p.skirt ? p.skin : p.pants)); M.arms.setColorAt(i * 2 + s, c.set(p.shirt));
       M.hands.setColorAt(i * 2 + s, c.set(p.skin)); M.shoes.setColorAt(i * 2 + s, c.set(p.shoes));
     }
   };
@@ -209,14 +216,17 @@ export function createPeople(scene, world, hooks = {}) {
   const walkTo = (p, tx, tz, dt, speed = 1.25) => {
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
     if (d < .08) return true;
-    const st = Math.min(d, speed * dt); p.x += dx / d * st; p.z += dz / d * st; p.h = Math.atan2(-dx, -dz); p.phase += dt * speed * 4.6;
+    const st = Math.min(d, speed * dt); p.x += dx / d * st; p.z += dz / d * st; p.h = turnTo(p.h, Math.atan2(-dx, -dz), dt); p.phase += dt * speed * 4.2;
     return false;
   };
   const freeChair = () => chairs.find(ch => !ch.taken);
-  const pose = (p, i, legL, legR, armL, armR, headRx) => {
+  const pose = (p, i, legL, legR, armL, armR, headRx, kneeL = 0, kneeR = 0) => {
     put(M.torso, i, 0, 1.17, 0); put(M.hips, i, 0, .82, 0); put(M.skirt, i, 0, .82, 0, 0, 0, p.skirt ? 1 : 0);
     put(M.legs, i * 2, -.12, .86, 0, legL); put(M.legs, i * 2 + 1, .12, .86, 0, legR);
-    put(M.shoes, i * 2, -.12, .86, 0, legL); put(M.shoes, i * 2 + 1, .12, .86, 0, legR);
+    for (const [n, x, a, k] of [[0, -.12, legL, kneeL], [1, .12, legR, kneeR]]) {
+      const ky = .86 - Math.cos(a) * .4, kz = -Math.sin(a) * .4;
+      put(M.shins, i * 2 + n, x, ky, kz, a + k); put(M.shoes, i * 2 + n, x, ky, kz, a + k);
+    }
     put(M.arms, i * 2, -.3, 1.44, 0, armL); put(M.arms, i * 2 + 1, .3, 1.44, 0, armR);
     put(M.hands, i * 2, -.3, 1.44, 0, armL); put(M.hands, i * 2 + 1, .3, 1.44, 0, armR);
     put(M.bag, i, -.3, 1.44, 0, armL * .3, 0, p.bag ? 1 : 0);
@@ -243,7 +253,7 @@ export function createPeople(scene, world, hooks = {}) {
     const fx = -Math.sin(car.h), fz = -Math.cos(car.h), half = (car.len || 4.4) / 2 + .2;
     people.forEach((p, i) => {
       p.t += dt; if (p.said > 0) p.said -= dt;
-      let armL = 0, armR = 0, legL = 0, legR = 0, headRx = 0, bob = 0, sit = p.kind === 'sit';
+      let armL = 0, armR = 0, legL = 0, legR = 0, kneeL = 0, kneeR = 0, headRx = 0, bob = 0, sit = p.kind === 'sit';
       if (p.dead > 0) {
         p.dead -= dt;
         if (p.dead <= 0) respawn(p, i);
@@ -261,10 +271,10 @@ export function createPeople(scene, world, hooks = {}) {
         const moving = p.pause <= 0 && p.scared <= 0;
         if (moving) { p.s += p.dir * p.speed * dt; p.phase += dt * p.speed * (p.kind === 'jog' ? 3.4 : 4.6); }
         const at = loop(p.b, p.s);
-        p.x = at.x; p.z = at.z; p.h = Math.atan2(-at.dx * p.dir, -at.dz * p.dir);
+        p.x = at.x; p.z = at.z; p.h = turnTo(p.h, Math.atan2(-at.dx * p.dir, -at.dz * p.dir), dt);
         if (moving) {
           const amp = p.kind === 'jog' ? .85 : .5, swing = Math.sin(p.phase) * amp;
-          legL = swing; legR = -swing; armL = -swing * .8; armR = swing * .8;
+          legL = swing; legR = -swing; armL = -swing * .8; armR = swing * .8; kneeL = knee(p.phase, amp); kneeR = knee(p.phase + Math.PI, amp);
           if (p.kind === 'jog') { armL -= .7; armR -= .7; bob = Math.abs(Math.sin(p.phase)) * .08; } else bob = Math.abs(Math.sin(p.phase)) * .03;
         } else if (p.kind !== 'jog') { armR = 1.3; headRx = .35; }   // stopped to check the phone
         if (p.kind === 'dog') armL = .5;
@@ -289,9 +299,9 @@ export function createPeople(scene, world, hooks = {}) {
         else if (p.st === 'toChair') { moving = true; const ch = p.chair, wp = p.leg ? ch : ch.ap; if (walkTo(p, wp.x, wp.z, dt)) { if (p.leg) { p.st = 'sit'; p.wait = 18 + r() * 25; Object.assign(p, sitAt(ch, 0)); } else p.leg = 1; } }
         else if (p.st === 'sit') { sit = true; if ((p.wait -= dt) < 0) { p.chair.taken = null; const ap = p.chair.ap; p.chair = null; p.seat = 0; Object.assign(p, { st: 'out', leg: 0, x: ap.x, z: ap.z }); } }
         else if (p.st === 'out') { moving = true; const wp = p.leg ? cafe.entry : cafe.mid; if (walkTo(p, wp.x, wp.z, dt)) { if (p.leg) { p.st = 'away'; p.wait = 6 + r() * 14; p.cup = false; } else p.leg = 1; } }
-        if (moving) { const s = Math.sin(p.phase) * .5; legL = s; legR = -s; armL = -s * .8; armR = s * .8; bob = Math.abs(Math.sin(p.phase)) * .03; }
+        if (moving) { const s = Math.sin(p.phase) * .5; legL = s; legR = -s; kneeL = knee(p.phase, .5); kneeR = knee(p.phase + Math.PI, .5); armL = -s * .8; armR = s * .8; bob = Math.abs(Math.sin(p.phase)) * .03; }
       }
-      if (sit) { legL = legR = 1.5; armL = .5; armR = p.cup ? .9 + Math.max(0, Math.sin(p.t * .9 + p.phase)) * 1.1 : .5; headRx = Math.sin(p.t * .5 + p.phase) * .1; }
+      if (sit) { legL = legR = 1.5; kneeL = kneeR = -1.5; armL = .5; armR = p.cup ? .9 + Math.max(0, Math.sin(p.t * .9 + p.phase)) * 1.1 : .5; headRx = Math.sin(p.t * .5 + p.phase) * .1; }
       if (p.cup && !sit) armR = Math.max(armR, .9);
 
       // the car: dodge, get hit, or shout at the driver
@@ -314,13 +324,13 @@ export function createPeople(scene, world, hooks = {}) {
         }
       }
       if (p.dead > 0) return;
-      if (p.scared > 0) { p.scared -= dt; armL = armR = 2.6; legL = legR = 0; }
+      if (p.scared > 0) { p.scared -= dt; armL = armR = 2.6; legL = legR = kneeL = kneeR = 0; }
       const jy = p.jump > 0 ? Math.sin((.45 - p.jump) / .45 * Math.PI) * .45 : 0; if (p.jump > 0) p.jump -= dt;
       const back = Math.min(1, dt * .8); p.ox -= p.ox * back; p.oz -= p.oz * back;
 
       const by = hidden ? -50 : (sit ? p.seat - .72 : CURB) + bob + jy;
       B.makeRotationY(p.h).setPosition(p.x + p.ox, by, p.z + p.oz); if (p.kid) B.scale(sc.setScalar(.62));
-      pose(p, i, legL, legR, armL, armR, headRx);
+      pose(p, i, legL, legR, armL, armR, headRx, kneeL, kneeR);
       // coffee cup in the right hand (follows the arm swing)
       if (p.cup) put(M.cup, i, .3, 1.44 - Math.cos(armR) * .62, -Math.sin(armR) * .62, 0, 0, 1); else put(M.cup, i, 0, -9, 0, 0, 0, 0);
     });

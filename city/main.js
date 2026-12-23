@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildSectors, loadExternal } from './sectors.js';
 import { buildWorld, makeCar, makeCockpit, P, rng, CAR_TYPES, PAINTS, DRINKS, LANE } from './world.js';
-import { createPeople, makePerson, animatePerson, CURSES } from './people.js';
+import { createPeople, makePerson, animatePerson, sitLegs, CURSES } from './people.js';
 import { createTraffic } from './traffic.js';
 import { createTrain } from './train.js';
 import { createTaxi } from './taxi.js';
@@ -13,6 +13,7 @@ import { createFarms } from './farms.js';
 import { createAnimals } from './animals.js';
 import { createWorkspace } from './workspace.js';
 import { createPlaces, FOOD } from './places.js';
+import { createWork } from './work.js';
 import { createAudio } from './audio.js';
 import * as T from './textures.js';
 
@@ -74,7 +75,7 @@ const moon = new THREE.Mesh(new THREE.SphereGeometry(34, 20, 14), new THREE.Mesh
 moon.position.set(700, 700, 500); sky.add(stars, moon);
 
 /* ---------- state ---------- */
-let D, world, sectors, player, cockpit, people, traffic, train, taxi, secret, nature, farms, animals, ws, places, talking = null, glowPools, glowHalos, running = false;
+let D, world, sectors, player, cockpit, people, traffic, train, taxi, secret, nature, farms, animals, ws, places, work, talking = null, glowPools, glowHalos, running = false;
 let wsInside = false, wsPrevMode = null;
 const audio = createAudio(); audio.mute(!!saved.muted);
 let viewing = null;   // the summit viewpoint camera
@@ -97,7 +98,7 @@ function idleMat(sec) {
   if (!idleMats.has(sec)) { const c = T.canvas(T.SW, T.SH); T.drawIdle(c, sec); idleMats.set(sec, new THREE.MeshBasicMaterial({ map: T.tex(c), toneMapped: false, color: '#c8c8c8' })); }
   return idleMats.get(sec);
 }
-const menuOpen = () => mapOpen || !$('#cafe').hidden || !$('#cars').hidden || (secret && secret.menuOpen());
+const menuOpen = () => mapOpen || (work && work.isOpen) || !$('#cafe').hidden || !$('#cars').hidden || (secret && secret.menuOpen());
 
 /* ---------- sound: see audio.js ---------- */
 const crashSound = k => audio.fx.crash(k);
@@ -125,6 +126,7 @@ async function boot() {
   status('Waking up the citizens…'); await sleep(10);
   { const sv = world.services.find(s => s.type === 'workspace'); ws = createWorkspace(scene, world, sv, { name: sv.label, owner: D.site.name, title: D.site.title }); }
   places = createPlaces(scene, world);
+  work = createWork(world, places, ws, toast);
   people = createPeople(scene, world, { onHit: pedestrianHit });
   animals = createAnimals(scene, world);
   taxi = createTaxi(scene, world, { toast, panel: h => { $('#taxi').innerHTML = h; $('#taxi').hidden = !h; }, isTaxi: () => carType === 'taxi' && !walker.active, pay: (n, msg) => { cash += n; earned += n; persist(); toast(msg, '#16a34a'); } });
@@ -312,11 +314,13 @@ function footCollide() {
   const fx = -Math.sin(car.h), fz = -Math.cos(car.h), dx = walker.x - car.x, dz = walker.z - car.z, along = dx * fx + dz * fz, lat = dx * -fz + dz * fx;
   if (Math.abs(along) < 2.3 && Math.abs(lat) < 1.0 + FR) { const s = Math.sign(lat) || 1, need = 1.0 + FR - Math.abs(lat); walker.x += -fz * s * need; walker.z += fx * s * need; }
 }
+const stride = v => Math.abs(v) < .05 ? 0 : Math.min(.75, .25 + Math.abs(v) * .1);
 function stepFoot(dt) {
   if (walker.room || !walker.train) {
     const fwd = keys.ArrowUp || keys.KeyW, back = keys.ArrowDown || keys.KeyS, left = keys.ArrowLeft || keys.KeyA, right = keys.ArrowRight || keys.KeyD, run = keys.ShiftLeft || keys.ShiftRight;
     if (walker.sitting) { if (fwd || back) standUp(); return; }
-    walker.h += ((left ? 1 : 0) - (right ? 1 : 0)) * 2.4 * dt;
+    walker.turn = (walker.turn || 0) + (((left ? 1 : 0) - (right ? 1 : 0)) * 2.4 - (walker.turn || 0)) * Math.min(1, dt * 12);
+    walker.h += walker.turn * dt;
     const sp = (fwd ? 1 : back ? -.6 : 0) * (run ? 5.2 : 2.2);
     walker.v += (sp - walker.v) * Math.min(1, dt * 10);
     const ox = walker.x, oz = walker.z;
@@ -328,7 +332,8 @@ function stepFoot(dt) {
       const py = ws.footY(walker.x, walker.z, walker.y) ?? places.footY(walker.x, walker.z) ?? train.footY(walker.x, walker.z) ?? nature.surfaceY(walker.x, walker.z), gy = py ?? (world.onSlab(walker.x, walker.z) ? GRASS : 0);
       walker.y += (gy - walker.y) * Math.min(1, dt * 12);
     }
-    const ph0 = walker.phase; walker.phase += Math.abs(walker.v) * dt * 3.2;
+    // one step per half cycle, as long as the legs actually reach, so the feet don't slide
+    const ph0 = walker.phase; walker.phase += Math.abs(walker.v) * dt * Math.PI / (1.64 * Math.sin(stride(walker.v) || .2));
     if (Math.floor(ph0 / Math.PI) !== Math.floor(walker.phase / Math.PI)) audio.fx.step(.025 + Math.abs(walker.v) * .006);
   }
 }
@@ -337,10 +342,11 @@ function placeAvatar() {
   avatar.visible = mode !== 0 || walker.sitting;
   if (walker.sitting) {
     const p = people.sitPose(walker.sitting); avatar.position.set(p.x, p.seat - .72, p.z); avatar.rotation.y = p.h;
-    animatePerson(avatar, 0, 0, { armL: .5, armR: walker.cup ? 1.3 : .5 }); avatar.getObjectByName('legL').rotation.x = avatar.getObjectByName('legR').rotation.x = 1.5;
+    animatePerson(avatar, 0, 0, { armL: .5, armR: walker.cup ? 1.3 : .5 }); sitLegs(avatar);
   } else {
     avatar.position.set(walker.x, walker.y, walker.z); avatar.rotation.y = walker.h;
-    animatePerson(avatar, walker.phase, Math.min(.7, Math.abs(walker.v) * .2), walker.cup ? { armR: .9 } : {});
+    animatePerson(avatar, walker.phase, stride(walker.v), walker.cup ? { armR: .9 } : {});
+    avatar.position.y += Math.abs(Math.sin(walker.phase)) * stride(walker.v) * .08;
   }
 }
 function sitDown(ch) {
@@ -367,6 +373,8 @@ function exitRoom() {
 }
 
 /* interactions on foot (E) and the hint line */
+const nearShelf = () => walker.y < 2 && Math.hypot(walker.x - ws.shelf.x, walker.z - ws.shelf.z) < 1.3;
+const openTasks = () => { const r = walker.active && places.where(walker.x, walker.z); work.open(false, r ? r.kind : null); Object.keys(keys).forEach(k => keys[k] = false); };
 function footHint() {
   const w = walker;
   if (w.train) { const n = train.stopsTo(train.rideTo); return `🚆 Riding to ${stName(train.rideTo)}` + (n > 1 ? ` · ${n} stops` : ' · next stop'); }
@@ -385,6 +393,7 @@ function footHint() {
   if (w.cup && people.chairNear(w.x, w.z)) return '🪑 Press E to sit and enjoy your coffee';
   if (cafe && Math.hypot(w.x - cafe.counter.x, w.z - cafe.counter.z) < 1.6) return w.cup ? '☕ Find a free chair and press E to sit' : '☕ Press E to order a coffee';
   if (people.chairNear(w.x, w.z)) return '🪑 Press E to sit down';
+  if (nearShelf()) return '📁 Press E to read the reports on the shelf';
   const ag = places.agentNear(w.x, w.z); if (ag) return `🤖 Press E to talk to ${ag.name} (${ag.skill})`;
   if (places.counterNear(w.x, w.z)) return '🍔 Press E to order food';
   if (places.chairNear(w.x, w.z)) return '🪑 Press E to sit down';
@@ -407,6 +416,7 @@ function interact() {
   const wch = ws.chairNear(w.x, w.z, w.y);
   if (wch) { sitDown(wch); if (wch.desk) toast('💻 Back at your desk. Time to build something. W to get up', '#1d4ed8'); return; }
   if (Math.hypot(w.x - ws.counter.x, w.z - ws.counter.z) < 1.6 && w.y < 2) { openCafe(true); return; }
+  if (nearShelf()) { work.open(true); return; }
   const ag = places.agentNear(w.x, w.z); if (ag) { talking = ag; showInfo(ag.info); return; }
   if (places.counterNear(w.x, w.z)) { openCafe(true, true); return; }
   const pch = places.chairNear(w.x, w.z); if (pch) { sitDown(pch); return; }
@@ -872,6 +882,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') setMode((mode + 1) % 3);
   else if (e.code === 'KeyE' || e.code === 'Enter') interact();
   else if (e.code === 'KeyF') toggleFoot();
+  else if (e.code === 'KeyJ') { e.preventDefault(); openTasks(); }
   else if (e.code === 'KeyT') taxi.toggle(car);
   else if (e.code === 'KeyM') toggleMap();
   else if (e.code === 'KeyV') openCars(false);
@@ -892,6 +903,7 @@ gl.addEventListener('pointermove', e => {
 gl.addEventListener('pointerup', () => { dragging = false; });
 $('#b-view').onclick = () => setMode((mode + 1) % 3);
 $('#b-map').onclick = () => toggleMap();
+$('#b-tasks').onclick = openTasks;
 $('#b-car').onclick = () => openCars(false);
 $('#b-night').onclick = () => setNight(nightTarget < .5);
 $('#b-foot').onclick = toggleFoot;
@@ -945,7 +957,7 @@ function loop(now) {
   }
   if (running) updateSound(dt);
   if (secret) secret.update(dt, walker);
-  ws.update(dt); places.update(dt);
+  ws.update(dt); places.update(dt); work.update(dt);
   const inWS = walker.active && !walker.room && !!(ws.where(walker.x, walker.z, walker.y) || places.where(walker.x, walker.z));
   if (inWS !== wsInside) {   // first person indoors, the previous camera again outside
     wsInside = inWS;
@@ -962,6 +974,7 @@ function loop(now) {
 
 // handy for debugging from the console
 window.city = {
+  get work() { return work; },
   get world() { return world; }, get ws() { return ws; }, get farms() { return farms; }, get parked() { return parked; }, get fuel() { return fuel; }, set fuel(v) { fuel = v; }, get cash() { return cash; }, set cash(v) { cash = v; },
   get places() { return places; }, get chase() { return chase; }, get people() { return people; }, get traffic() { return traffic; }, get train() { return train; }, get taxi() { return taxi; }, get secret() { return secret; }, get nature() { return nature; }, get animals() { return animals; }, get audio() { return audio; }, get viewing() { return viewing; },
   car, walker, startView, stopView, nextStation, goTo, goToService, teleport, setMode, setNight, openCars, openCafe, getOut, getIn, interact, offence,

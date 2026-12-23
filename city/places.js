@@ -3,7 +3,7 @@
    Lot-local coordinates: x across the lot, +z towards the road. */
 import * as THREE from 'three';
 import { Batch, M4, box, cyl, col, std, GRASS } from './world.js';
-import { makePerson, animatePerson } from './people.js';
+import { makePerson, animatePerson, sitLegs } from './people.js';
 import * as T from './textures.js';
 
 const F0 = .25, H = 3.8;                                   // walk-in floor and ceiling heights
@@ -137,7 +137,7 @@ export function createPlaces(scene, world) {
     const wall = col(D.wall), trim = col(D.trim), accent = col(D.accent);
     const obs = [], solid = (x0, z0, x1, z1) => obs.push({ x0, z0, x1, z1 });
     const hx = D.hx || 8, z1 = D.z1 ?? -1, depth = z1 - Z0, mz = (Z0 + z1) / 2, hall = !!D.hx;
-    const room = { kind, title, hx, z1, ...k, obs, people: [], icon: W(0, -6), counter: null };
+    const room = { kind, title, hx, z1, z0: Z0, ...k, obs, agents: [], lounge: [], icon: W(0, -6), counter: null };
     rooms.push(room);
 
     add(col('#c9c9c4'), box(2 * hx + (hall ? 2 : 4), .05, depth + (hall ? 2 : 8)), 0, GRASS + .02, hall ? mz : -3);
@@ -167,14 +167,20 @@ export function createPlaces(scene, world) {
       add(trim, box(.46, .06, .46), x, F0 + .45, z, ry); add(dark, cyl(.04, .04, .45, 6), x, F0 + .22, z); add(trim, box(.46, .5, .05), x - dx * .22, F0 + .72, z - dz * .22, ry);
       const ch = { x: w.x, z: w.z, ry: k.heading(dx, dz), y: F0 + .48, chair: true, ap, taken: null }; chairs.push(ch); return ch;
     };
+    const seat = (x, z, dx, dz) => room.lounge.push({ x, z, dx, dz, sit: true, ch: chair(x, z, dx, dz) });
+    const coffeeTable = (x, z) => {
+      add(white, cyl(.6, .6, .06, 16), x, F0 + .76, z); add(dark, cyl(.06, .06, .74, 6), x, F0 + .38, z);
+      for (const s of [-1, 1]) seat(x + s * .95, z, -s, 0);
+      solid(x - .55, z - .55, x + .55, z + .55);
+    };
     let n = 0;
     const agent = (x, z, dx, dz, pose) => {
       const [name, skill, blurb, tags, look] = AGENTS[kind][n], [shirt, skin, hair, style] = look || LOOKS[(n + kind.length) % LOOKS.length]; n++;
       const sit = pose === 'sit', g = person({ shirt, skin, hair, style, pants: '#2b2f36' }, x, sit ? F0 + .48 - .72 : F0, z, dx, dz);
-      if (sit) g.getObjectByName('legL').rotation.x = g.getObjectByName('legR').rotation.x = 1.5;
-      const tag = T.labelSprite(hall ? name : name + ' · ' + skill, D.accent); tag.material.depthTest = true; tag.scale.set(hall ? 1.7 : 2.6, hall ? .43 : .65, 1); const w = W(x, z); tag.position.set(w.x, F0 + 2.25, w.z); root.add(tag);
-      const a = { name, skill, x: w.x, z: w.z, info: { title: name, sub: (hall ? skill : skill + ' agent') + ' · ' + D.sign, body: blurb, tags, stats: [], links: [], sector: { name: 'Agent District', color: D.accent }, tip: 'Walk away to end the chat.' } };
-      agents.push(a); folks.push({ g, sit, t: n * 2.1 });
+      if (sit) sitLegs(g);
+      const tag = T.labelSprite(hall ? name : name + ' · ' + skill, D.accent); tag.material.depthTest = true; tag.scale.set(hall ? 1.7 : 2.6, hall ? .43 : .65, 1); tag.position.y = 2.2; g.add(tag);
+      const w = W(x, z), a = { name, skill, blurb, g, tag, sit, x: w.x, z: w.z, home: { x, z, dx, dz, sit }, info: { title: name, sub: (hall ? skill : skill + ' agent') + ' · ' + D.sign, body: blurb, tags, stats: [], links: [], sector: { name: 'Agent District', color: D.accent }, tip: 'Walk away to end the chat. Press J to give this office a task.' } };
+      agents.push(a); room.agents.push(a);
     };
     const desk = (x, z) => {   // a desk facing the back wall with two monitors and a seated agent
       add(wood, box(2.4, .07, .9), x, F0 + .76, z); for (const s of [-1, 1]) add(dark, box(.06, .74, .8), x + s * 1.1, F0 + .37, z);
@@ -234,12 +240,7 @@ export function createPlaces(scene, world) {
       };
       const rug = (x0, x1, y0, y1, c) => add(col(c), box(X(x1) - X(x0), .02, Z(y1) - Z(y0)), (X(x0) + X(x1)) / 2, F0 + .01, (Z(y0) + Z(y1)) / 2);
       const spare = (x, z) => { add(wood, box(2.4, .07, .9), x, F0 + .76, z); for (const s of [-1, 1]) add(dark, box(.06, .74, .8), x + s * 1.1, F0 + .37, z); solid(x - 1.2, z - .45, x + 1.2, z + .45); };
-      const table = (x, z) => {
-        add(white, cyl(.6, .6, .06, 16), x, F0 + .76, z); add(dark, cyl(.06, .06, .74, 6), x, F0 + .38, z);
-        for (const s of [-1, 1]) chair(x + s * .95, z, -s, 0);
-        solid(x - .55, z - .55, x + .55, z + .55);
-      };
-      const sofa = (x, z, w, c) => { add(col(c), box(w, .45, .9), x, F0 + .25, z); add(col(c), box(w, .6, .25), x, F0 + .7, z + .4); solid(x - w / 2, z - .45, x + w / 2, z + .55); };
+      const sofa = (x, z, w, c) => { for (const s of [-1, 0, 1]) room.lounge.push({ x: x + s * w / 3, z, dx: 0, dz: -1, sit: true }); add(col(c), box(w, .45, .9), x, F0 + .25, z); add(col(c), box(w, .6, .25), x, F0 + .7, z + .4); solid(x - w / 2, z - .45, x + w / 2, z + .55); };
       const bag = (x, z, c) => { add(col(c, { flatShading: true }), new THREE.IcosahedronGeometry(.6, 1), x, F0 + .3, z); solid(x - .45, z - .45, x + .45, z + .45); };
       const counter = (x, z) => {
         add(col('#8a5a36'), box(5.4, 1.05, .8), x, F0 + .52, z); add(white, box(5.6, .07, .95), x, F0 + 1.09, z);
@@ -262,7 +263,7 @@ export function createPlaces(scene, world) {
         for (const tx of [2.5, 5.8, 9.1, 14.5, 17.8, 21.1]) desk(X(tx), Z(11.8));
         for (const [dir, a, b, line, c] of [['y', 0, 7.4, 12, '#dcd6a4'], ['y', 9.2, 10, 12, '#dcd6a4'], ['x', 0, 10.2, 10, '#b9d3b0'], ['x', 11.6, 12, 10, '#b9d3b0'], ['x', 12, 22.2, 10, '#e3b9a6'], ['x', 23.6, 24, 10, '#e3b9a6'],
           ['y', 10, 11, 12, '#e3b9a6'], ['y', 12, 16, 12, '#e3b9a6'], ['y', 0, 5, 24, '#cfe0d6'], ['y', 7, 12.6, 24, '#cfe0d6'], ['y', 14, 16, 24, '#cfe0d6']]) low(dir, a, b, line, c);
-        counter(X(28.6), Z(1.2)); table(X(26.6), Z(5.8)); table(X(30.6), Z(5.8));
+        counter(X(28.6), Z(1.2)); coffeeTable(X(26.6), Z(5.8)); coffeeTable(X(30.6), Z(5.8));
         sofa(X(27.3), Z(11), 3.6, '#2f6f9f'); bag(X(30.6), Z(11), '#d9822b'); bag(X(32), Z(12.8), '#4d8a4a'); bag(X(30.2), Z(14.3), '#b5443a');
         shelf(X(10.9), Z0 + .4, 1.6);
         sign(grp, 'MARKETING', '#2f6f9f', 4, X(5), 3, Z0 + .2); sign(grp, 'MEETING ROOM', '#8a7a2c', 4, X(13.9), 3, Z0 + .2); sign(grp, 'CAFÉ & LOUNGE', '#6b4226', 4, X(28.6), 3, Z0 + .2);
@@ -280,8 +281,8 @@ export function createPlaces(scene, world) {
         for (const [a, b] of [[.2, 10.4], [11.8, 21.4], [22.8, 34.4], [35.6, 35.8]]) low('x', a, b, 15, '#e3b9a6');
         for (const ty of [18.6, 22]) sofa(X(3.6), Z(ty), 3.6, '#2f6f9f');
         bag(X(8), Z(20), '#d9822b'); bag(X(9.5), Z(23), '#4d8a4a');
-        counter(X(13.6), Z(17)); table(X(13), Z(21.4)); table(X(22), Z(21.4));
-        for (const tx of [26, 29.8, 33.4]) for (const ty of [18.6, 22.6]) table(X(tx), Z(ty));
+        counter(X(13.6), Z(17)); coffeeTable(X(13), Z(21.4)); coffeeTable(X(22), Z(21.4));
+        for (const tx of [26, 29.8, 33.4]) for (const ty of [18.6, 22.6]) coffeeTable(X(tx), Z(ty));
         add(dark, box(5.4, 1.3, .08), X(29.7), 2.2, Z0 + .18); [.9, .6, 1, .75].forEach((v, i) => add(screen, box(.7, v, .03), X(27.9) + i * 1.2, 1.65 + v / 2, Z0 + .24));
         sign(grp, 'RESEARCH', '#2f6f9f', 4, X(6), 3.25, Z0 + .2); sign(grp, 'DATA CLEANING', '#4d8a4a', 4, X(18), 3.25, Z0 + .2); sign(grp, 'ANALYTICS', '#93324f', 4, X(29.7), 3.25, Z0 + .2);
         // roof: a bar chart over a glass band
@@ -299,11 +300,12 @@ export function createPlaces(scene, world) {
       let t = 0;
       for (const [x, z] of [[-5, -3.6], [-5, -7.4], [5, -3.6], [5, -7.4]]) {
         add(white, cyl(.6, .6, .06, 16), x, F0 + .76, z); add(dark, cyl(.06, .06, .74, 6), x, F0 + .38, z); add(col('#d9913f'), cyl(.14, .14, .12, 10), x, F0 + .86, z);
-        for (const s of [-1, 1]) { const ch = chair(x + s * .95, z, -s, 0); if (t++ % 3 === 0) { const g = person({ shirt: LOOKS[t % 4][0], skin: LOOKS[t % 4][1], hair: LOOKS[t % 4][2], style: LOOKS[t % 4][3], pants: '#3b5b8c' }, x + s * .95, F0 - .24, z, -s, 0); g.getObjectByName('legL').rotation.x = g.getObjectByName('legR').rotation.x = 1.5; ch.taken = g; folks.push({ g, sit: true, t }); } }
+        for (const s of [-1, 1]) { const ch = chair(x + s * .95, z, -s, 0); if (t++ % 3 === 0) { const g = person({ shirt: LOOKS[t % 4][0], skin: LOOKS[t % 4][1], hair: LOOKS[t % 4][2], style: LOOKS[t % 4][3], pants: '#3b5b8c' }, x + s * .95, F0 - .24, z, -s, 0); sitLegs(g); ch.taken = g; folks.push({ g, sit: true, t }); } }
         solid(x - .55, z - .55, x + .55, z + .55);
       }
       room.counter = W(0, -8.4);
     }
+    if (!hall && kind !== 'burgers') for (const s of [-1, 1]) coffeeTable(s * 5.4, -3);
     // cars hit the whole building; people use the walls above instead
     k.solid(-hx - .3, Z0 - .3, hx + .3, z1 + .2).ws = true;
   }
@@ -350,7 +352,7 @@ export function createPlaces(scene, world) {
         f.t += dt;
         const a = f.sit ? 1.25 + Math.sin(f.t * 9) * .08 : .35 + Math.sin(f.t * 2.2) * .3;
         animatePerson(f.g, 0, 0, { armL: a, armR: f.sit ? 2.5 - a : .5 + Math.sin(f.t * 2.9) * .3 });
-        if (f.sit) f.g.getObjectByName('legL').rotation.x = f.g.getObjectByName('legR').rotation.x = 1.5;
+        if (f.sit) sitLegs(f.g);
       }
     }
   };
