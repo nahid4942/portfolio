@@ -7,7 +7,6 @@
 <script type="importmap">{"imports":{"three":"./city/vendor/three.module.min.js"}}</script>
 </head><body>
 <canvas id="gl" aria-label="3D portfolio city"></canvas>
-<div id="tilt" aria-hidden="true"></div>
 
 <div id="loading"><div class="spin"></div><p id="ld-status">Loading…</p></div>
 
@@ -26,7 +25,7 @@
   <div id="topbar"><a href="index.html" class="chip" aria-label="Back to portfolio">←<span class="lbl"> Portfolio</span></a><span id="where" class="chip dist">Downtown</span><span id="mode" class="chip">Driver view</span>
     <span id="cash" class="chip cash" title="Your money">$100</span><span id="buff" class="chip buff" hidden></span>
     <span class="sp"></span><button class="chip" id="b-foot" title="Get out and walk (F)" aria-label="Get out of the car or back in">🚶</button><button class="chip" id="b-taxi" title="Taxi jobs (T)" aria-label="Taxi jobs" hidden>🚕</button><button class="chip" id="b-radio" title="Radio (Q)" aria-label="Radio: next station">📻</button><button class="chip" id="b-snd" title="Sound on / off" aria-label="Sound on or off">🔊</button><button class="chip" id="b-car" title="Change car (V)" aria-label="Change car">🚗</button><button class="chip" id="b-night" title="Day / night (N)" aria-label="Toggle day and night">🌙</button><button class="chip" id="b-view" title="Camera (C)" aria-label="Switch camera">🎥</button><button class="chip" id="b-map" title="Map (M)" aria-label="City map">🗺</button><button class="chip" id="b-tasks" title="Office tasks (J)" aria-label="Office tasks">📋</button><button class="chip" id="b-help" title="Help (H)" aria-label="Help">?</button></div>
-  <canvas id="mini" width="220" height="220"></canvas>
+  <canvas id="mini" width="440" height="440"></canvas>
   <div id="speed"><b id="spd">0</b><span>km/h</span><div id="fuel" class="gauge" title="Fuel"><i></i></div><small id="fuel-t">100%</small></div>
   <div id="radio" hidden><b id="radio-st"></b><span id="radio-now"></span></div>
   <div id="view" hidden><b>🔭 Summit viewpoint</b><span>A / D or ← → to look around</span><button id="view-x" class="chip">Leave (E)</button></div>
@@ -37,6 +36,7 @@
   <div id="parked" hidden><b>🅿 Parked at <span id="pk-title"></span></b><span>Reverse out with <kbd>S</kbd> to keep driving</span></div>
   <aside id="info" hidden></aside>
   <div id="toast"></div>
+  <div id="nav" role="status" hidden><span id="nav-t"></span><button id="nav-x" class="chip" aria-label="End directions">✕</button></div>
 </div>
 
 <div id="touch" hidden>
@@ -46,6 +46,7 @@
 
 <div id="bigmap" hidden><div class="card">
   <div class="hd"><h2>City map</h2><span class="mut">Click a district to drive there, or click anywhere on the map.</span><button id="bm-x" class="chip">✕</button></div>
+  <form id="dir"><label>From <select id="dir-from"></select></label><label>To <select id="dir-to" required></select></label><button class="btn">Get directions</button></form>
   <div class="bd"><canvas id="bm-cv"></canvas><div id="bm-list"></div></div>
 </div></div>
 

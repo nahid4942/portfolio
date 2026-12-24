@@ -15,8 +15,9 @@ import { createWorkspace } from './workspace.js';
 import { createPlaces, FOOD } from './places.js';
 import { createWork } from './work.js';
 import { createParked } from './cars.js';
-import { createOutskirts } from './outskirts.js';
+import { createOutskirts, PRODUCE } from './outskirts.js';
 import { createLobby } from './lobby.js';
+import { findPath, advance, nextTurn, length } from './route.js';
 import { createServer } from './server.js';
 import { LOANS, INTEREST, borrow, repay } from './bank.js';
 import { createEverest } from './everest.js';
@@ -46,7 +47,7 @@ const stName = st => st.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()
 
 /* ---------- renderer / scene ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, canvas: $('#gl'), powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;   // keeps the paint colours flat and bright, like an illustration renderer.toneMappingExposure = 1.0;
@@ -59,7 +60,7 @@ scene.background = DAY.bg.clone();
 scene.fog = new THREE.Fog(DAY.fog.clone(), 170, 950);
 const hemi = new THREE.HemisphereLight('#ffffff', '#86967a', 1.25); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff3df', 2.6);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.setScalar(Math.min(4096, renderer.capabilities.maxTextureSize));
 Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 400 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5;
 scene.add(sun, sun.target);
@@ -443,6 +444,7 @@ function footHint() {
   if (nearShelf()) return '📁 Press E to read the reports on the shelf';
   const ag = places.agentNear(w.x, w.z); if (ag) return `🤖 Press E to talk to ${ag.name} (${ag.skill})`;
   if (places.tellerNear(w.x, w.z)) return '🏦 Press E to ask for a loan';
+  if (outskirts.stallNear(w.x, w.z)) return '🧺 Press E to buy at the farmers market';
   if (places.counterNear(w.x, w.z)) return '🍔 Press E to order food';
   if (places.chairNear(w.x, w.z)) return '🪑 Press E to sit down';
   const pr = places.where(w.x, w.z); if (pr) return `🏢 ${pr.title}`;
@@ -472,6 +474,7 @@ function interact() {
   if (nearShelf()) { work.open(true); return; }
   const ag = places.agentNear(w.x, w.z); if (ag) { talking = ag; showInfo(ag.info); return; }
   if (places.tellerNear(w.x, w.z)) { openBank(); return; }
+  if (outskirts.stallNear(w.x, w.z)) { openCafe(true, PRODUCE); return; }
   if (places.counterNear(w.x, w.z)) { openCafe(true, true); return; }
   const pch = places.chairNear(w.x, w.z); if (pch) { sitDown(pch); return; }
   const cafe = world.services.find(s => s.type === 'cafe'), ch = people.chairNear(w.x, w.z);
@@ -493,7 +496,7 @@ function setMode(m) {
   cockpit.visible = mode === 0 && inCar;
   player.traverse(o => { if (o.name === 'cabin' || o.name === 'roof') o.visible = !(mode === 0 && inCar); });
   camera.fov = FOVS[mode]; camera.updateProjectionMatrix();
-  document.body.classList.toggle('iso', mode === 2 && !walker.room); setFog();
+  setFog();
   world.districts.forEach(d => d.label.visible = false);   // far too big through the long lens; the HUD names the district
   const s = mode === 2 ? 110 : 75; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s }); sun.shadow.camera.updateProjectionMatrix();
   $('#mode').textContent = (inCar ? MODES : FOOT_MODES)[mode];
@@ -655,8 +658,8 @@ function buyTicket(st) {
 }
 let menu = DRINKS;
 function openCafe(onFoot, food) {
-  menu = food ? FOOD : DRINKS;
-  cafeOnFoot = onFoot; ticketMode = false; $('#cafe-h').textContent = food ? '🍔 Burgers' : onFoot && ws.where(walker.x, walker.z, walker.y) ? `☕ ${ws.name}` : '☕ Drive-thru Café';
+  menu = Array.isArray(food) ? food : food ? FOOD : DRINKS;
+  cafeOnFoot = onFoot; ticketMode = false; $('#cafe-h').textContent = food === PRODUCE ? '🧺 Farmers Market' : food ? '🍔 Burgers' : onFoot && ws.where(walker.x, walker.z, walker.y) ? `☕ ${ws.name}` : '☕ Drive-thru Café';
   $('#cafe-list').innerHTML = menu.map((d, i) => `<button data-i="${i}" ${cash < d.price ? 'disabled' : ''}><span class="em">${d.emoji}</span><b>${esc(d.name)} <em>$${d.price}</em></b><small>${esc(d.desc)}</small></button>`).join('');
   $('#cafe-count').textContent = food ? `What will it be? You have $${Math.round(cash)}.` : (coffees ? `You've had ${coffees} coffee${coffees === 1 ? '' : 's'} here. ` : 'First time here? The barista says hi. ') + `You have $${Math.round(cash)}.` + (onFoot ? ' Grab a seat on the patio after ordering.' : '');
   if (!food && onFoot && ws.where(walker.x, walker.z, walker.y) === 'cafe') $('#cafe-list').innerHTML += `<button data-job><span class="em">🧑‍🍳</span><b>${server.on ? 'End your shift' : 'Work here'}</b><small>Serve coffee to customers and get paid per cup</small></button>`;
@@ -794,6 +797,84 @@ function updateHud(dt) {
   if ((saveTick += dt) > 5) { saveTick = 0; persist(); }
 }
 
+/* ---------- directions ---------- */
+let route = null, navArrows = null;                      // route = { path, to: {name, x, z}, live, wait }
+function destinations() {
+  const at = (name, p) => ({ name, x: p.x, z: p.z }), o = outskirts;
+  return [
+    ['Buildings', world.buildings.map(b => at(`${b.it.title} · ${b.it.sector.area}`, b.doorPoint))],
+    ['Shops and offices', places.doors.map(d => at(d.title, d))],
+    ['Services', world.services.map(s => at(s.label, s.road))],
+    ['Stations', train.stations.map(s => at(stName(s), s.spaces[1] || s.spaces[0]))],
+    ['Countryside', [at('Village · Arshee', { x: o.arshee.x - 8, z: o.village.zc }), at('Farmland', { x: o.vx - 20, z: o.lane }), at('Pine forest', { x: o.nx, z: o.forest.z1 - 8 }), at('Everest base camp', { x: o.nx, z: o.camp.z + 12 }),
+      at('Summit viewpoint', world.spaces.find(s => s.view)), at('Lakeside', world.spaces.find(s => s.lake))]]
+  ];
+}
+/* what a spot costs to cross: blocked, cheap on a road, dear across a lot or a field */
+function spotCost(x, z) {
+  if (!carOK(x, z)) return 0;
+  for (const o of world.obstacles.near(x, z)) {
+    if (o.off || o.door) continue;
+    if ((o.t === 'b' ? Math.hypot(x - clamp(x, o.x0, o.x1), z - clamp(z, o.z0, o.z1)) : Math.hypot(x - o.x, z - o.z) - o.r) < 1) return 0;
+  }
+  const b = world.bounds;
+  if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) {
+    const line = v => Math.abs(v + P / 2 - Math.round((v + P / 2) / P) * P), d = Math.min(line(x), line(z));
+    return d <= 2 ? 1 : d <= 7 ? 1.6 : 12;
+  }
+  return nature.plan.onRoad(x, z) || outskirts.roads.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) || Math.abs(z - outskirts.lane) < 3 ? 1 : 3;
+}
+const findRoute = (from, to) => findPath(spotCost, { x0: mapOff[0], z0: mapOff[1], x1: mapOff[0] + mapImg.lw / mapScale, z1: mapOff[1] + mapImg.lh / mapScale }, [from.x, from.z], [to.x, to.z]);
+function startRoute(to, from) {
+  const path = findRoute(from || focus(), to);
+  if (!path) { toast('No road to there from here', '#b45309'); return false; }
+  route = { path, to, live: !from, wait: 0 };
+  return true;
+}
+function endRoute() { route = null; $('#nav').hidden = true; if (navArrows) navArrows.count = 0; }
+function updateRoute(dt) {
+  if (!route || walker.room || walker.train) { if (navArrows) navArrows.count = 0; return; }
+  const p = focus(), here = [p.x, p.z];
+  if (route.live) {
+    const step = advance(route.path, here); route.wait -= dt;
+    if (Math.hypot(p.x - route.to.x, p.z - route.to.z) < 14) { toast(`📍 You have arrived: ${esc(route.to.name)}`, '#1d4ed8'); endRoute(); return; }
+    if (step.off < 14) route.path = step.path;
+    else if (route.wait <= 0) { route.wait = 2; route.path = findRoute(p, route.to) || route.path; }
+  }
+  const t = nextTurn(route.path), m = d => d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`;
+  // facing away from the first leg: say so before any left or right
+  const [a, b] = route.path, f = walker.active ? walker.h : car.h, back = b && -Math.sin(f) * (b[0] - a[0]) - Math.cos(f) * (b[1] - a[1]) < -.5 * Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const text = !route.live ? `🗺️ Route to ${route.to.name}: ${m(length(route.path))}` : (back ? '↩️ Turn around' : t.side ? `${t.side === 'left' ? '⬅️' : '➡️'} In ${m(t.dist)} turn ${t.side}` : '⬆️ Straight on') + ` · ${m(length(route.path))} to ${route.to.name}`;
+  if ($('#nav-t').textContent !== text) $('#nav-t').textContent = text;
+  $('#nav').hidden = false;
+  if (!navArrows) {   // chevrons painted along the road ahead
+    const g = new THREE.BufferGeometry().setFromPoints([[0, -1.1], [1.1, .7], [0, .1], [0, -1.1], [0, .1], [-1.1, .7]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
+    navArrows = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#38bdf8', side: THREE.DoubleSide, toneMapped: false }), 60);
+    navArrows.frustumCulled = false; scene.add(navArrows);
+  }
+  const mat = new THREE.Matrix4(); let n = 0, next = 6, run = 0;
+  for (let i = 1; i < route.path.length && n < 60; i++) {
+    const [ax, az] = route.path[i - 1], [bx, bz] = route.path[i], len = Math.hypot(bx - ax, bz - az);
+    for (; next <= run + len && n < 60; next += 5) {
+      const k = (next - run) / len, x = ax + (bx - ax) * k, z = az + (bz - az) * k;
+      navArrows.setMatrixAt(n++, mat.makeRotationY(Math.atan2(-(bx - ax), -(bz - az))).setPosition(x, groundAt(x, z) + .15, z));
+    }
+    run += len;
+  }
+  navArrows.count = n; navArrows.instanceMatrix.needsUpdate = true;
+}
+function fillDirections() {
+  const list = destinations(), flat = list.flatMap(g => g[1]);
+  const opts = list.map(([label, items]) => `<optgroup label="${label}">` + items.map(d => `<option value="${flat.indexOf(d)}">${esc(d.name)}</option>`).join('') + '</optgroup>').join('');
+  for (const [el, first] of [[$('#dir-from'), '<option value="">📍 Where I am</option>'], [$('#dir-to'), '<option value="">Choose a place…</option>']]) { const keep = el.value; el.innerHTML = first + opts; el.value = keep; }
+  $('#dir').onsubmit = e => {
+    e.preventDefault();
+    const to = flat[$('#dir-to').value], from = $('#dir-from').value === '' ? null : flat[$('#dir-from').value];
+    if (to && to !== from && startRoute(to, from) && !from) toggleMap(false);   // a preview between two places stays on the map
+  };
+}
+$('#nav-x').onclick = endRoute;
+
 /* ---------- minimap ---------- */
 let mapImg, mapScale, mapOff, followK = 1.6;
 const SV_ICON = { fuel: '⛽', cafe: '☕', garage: '🅿️', workspace: '💻' };
@@ -802,8 +883,10 @@ function drawStaticMap() {
   const W = Math.max(b.x1, ex.x1, o.x1) + M - X0, H = Math.max(b.z1, ex.z1, o.z1) + M - Z0, S = 1000 / Math.max(W, H);
   followK = 1.6 * (560 / Math.max(b.x1 - b.x0 + M * 2, b.z1 - b.z0 + M * 2)) / S;
   mapScale = S; mapOff = [X0, Z0];
-  const c = T.canvas(Math.ceil(W * S), Math.ceil(H * S)), g = c.getContext('2d');
-  g.fillStyle = '#86c64f'; g.fillRect(0, 0, c.width, c.height);
+  const R = 3;                                          // drawn at 3x so it stays sharp when zoomed in
+  const c = T.canvas(Math.ceil(W * S) * R, Math.ceil(H * S) * R), g = c.getContext('2d');
+  c.lw = c.width / R; c.lh = c.height / R; g.scale(R, R);
+  g.fillStyle = '#86c64f'; g.fillRect(0, 0, c.lw, c.lh);
   nature.drawMap(g, X0, Z0, S); farms.drawMap(g, X0, Z0, S); outskirts.drawMap(g, X0, Z0, S);
   // railway
   g.strokeStyle = '#6b6560'; g.lineWidth = 3; g.setLineDash([5, 3]); g.beginPath();
@@ -815,6 +898,8 @@ function drawStaticMap() {
     g.fillStyle = '#d8d8d3'; g.fillRect(x, y, 44 * S, 44 * S);
     g.fillStyle = sec ? sec.color : '#79c043'; g.globalAlpha = sec ? .35 : 1; g.fillRect(x + 3 * S, y + 3 * S, 38 * S, 38 * S); g.globalAlpha = 1;
   }
+  g.fillStyle = '#4fb3e8'; g.fillRect((world.lake.x0 - X0) * S, (world.lake.z0 - Z0) * S, (world.lake.x1 - world.lake.x0) * S, (world.lake.z1 - world.lake.z0) * S);
+  g.fillStyle = '#3d4046'; for (let j = 1; j < world.GH; j++) g.fillRect((world.lake.x0 - X0) * S, (j * 58 - 36 - Z0) * S, (world.lake.x1 - world.lake.x0) * S, 14 * S);
   for (const bd of world.buildings) { g.fillStyle = bd.it.sector.color; const c = bd.lot; g.beginPath(); g.arc((c.ox - X0) * S, (c.oz - c.b * 6 - Z0) * S, 5 * S + 1.5, 0, 7); g.fill(); }
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const icon = (x, y, e) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.font = '12px sans-serif'; g.fillText(e, x, y + 1); };
@@ -822,24 +907,35 @@ function drawStaticMap() {
   icon((nature.viewpoint.x - X0) * S, (nature.viewpoint.z - Z0) * S, '🔭');
   icon(((farms.area.x0 + farms.area.x1) / 2 - X0) * S, (farms.area.z0 + 8 - Z0) * S, '🚜');
   icon((nature.plan.pull.x0 + 6 - X0) * S, (nature.plan.pull.z1 + 4 - Z0) * S, '🦆');
-  icon((outskirts.camp.x - X0) * S, (outskirts.camp.z - Z0) * S, '🏔️'); icon((outskirts.arshee.x - X0) * S, (outskirts.arshee.z - Z0) * S, '🏡');
+  icon((outskirts.camp.x - X0) * S, (outskirts.camp.z - Z0) * S, '🏔️'); icon((outskirts.stalls[1].x - X0) * S, (outskirts.stalls[1].z - Z0) * S, '🧺'); icon((outskirts.arshee.x - X0) * S, (outskirts.arshee.z - Z0) * S, '🏡');
   for (const r of places.rooms) icon((r.icon.x - X0) * S, (r.icon.z - Z0) * S, r.icon.emoji || (r.counter ? '🍔' : '🤖'));
   for (const st of train.stations) { g.fillStyle = '#d8d8d3'; g.fillRect((st.plat.x0 - X0) * S, (st.plat.z0 - Z0) * S, (st.plat.x1 - st.plat.x0) * S, (st.plat.z1 - st.plat.z0) * S); icon((st.x - X0) * S, (st.z - Z0) * S, '🚉'); }
   mapImg = c;
 }
 function drawMap(cv, follow) {
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height, f = focus();
+  const res = follow ? cv.width / 220 : 1;                // the minimap has more pixels than its 220-unit design
+  const g = cv.getContext('2d'), W = cv.width / res, H = cv.height / res, f = focus();
+  g.setTransform(res, 0, 0, res, 0, 0); g.imageSmoothingQuality = 'high';
   g.fillStyle = '#86c64f'; g.fillRect(0, 0, W, H);
-  const k = follow ? followK : Math.min(W / mapImg.width, H / mapImg.height) * .94;
+  const k = follow ? followK : Math.min(W / mapImg.lw, H / mapImg.lh) * .94;
   const P2 = (x, z) => [(x - mapOff[0]) * mapScale, (z - mapOff[1]) * mapScale];
   const [cx, cz] = P2(f.x, f.z);
   g.save();
   if (follow) { g.translate(W / 2, H / 2); g.scale(k, k); g.translate(-cx, -cz); }
-  else { g.translate((W - mapImg.width * k) / 2, (H - mapImg.height * k) / 2); g.scale(k, k); }
-  g.drawImage(mapImg, 0, 0);
+  else { g.translate((W - mapImg.lw * k) / 2, (H - mapImg.lh * k) / 2); g.scale(k, k); }
+  g.drawImage(mapImg, 0, 0, mapImg.lw, mapImg.lh);
   if (!follow) {
-    g.textAlign = 'center'; g.font = `800 ${11 / k * 1.1}px ${T.FONT}`;
-    for (const d of world.districts) { const [x, y] = P2((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3 / k; g.strokeText(d.sector.name, x, y); g.fillText(d.sector.name, x, y); }
+    g.textAlign = 'center'; g.font = `800 ${9 / k}px ${T.FONT}`;
+    for (const d of world.districts) { const [x, y] = P2((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3 / k; g.strokeText(d.sector.area, x, y); g.fillText(d.sector.area, x, y); }
+  }
+  if (!follow) {
+    g.font = `700 ${7 / k}px ${T.FONT}`;
+    for (const r of world.roads) { const [x, y] = P2(r.x, r.z); g.save(); g.translate(x, y); if (r.vertical) g.rotate(-Math.PI / 2); g.fillStyle = '#fde68a'; g.strokeStyle = '#000'; g.lineWidth = 3 / k; g.strokeText(r.name, 0, 0); g.fillText(r.name, 0, 0); g.restore(); }
+  }
+  if (route) {
+    const line = (color, w) => { g.strokeStyle = color; g.lineWidth = w / k; g.beginPath(); route.path.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](...P2(x, z))); g.stroke(); };
+    g.lineJoin = g.lineCap = 'round'; line('#fff', follow ? 7 : 6); line('#2563eb', follow ? 4 : 3.5);
+    const [x, y] = P2(route.to.x, route.to.z); g.fillStyle = '#dc2626'; g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(x, y, 6 / k, 0, 7); g.fill(); g.stroke();
   }
   if (active) { const [x, y] = P2(active.front.x, active.front.z); g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(x, y, 9 / k, 0, 7); g.stroke(); }
   const dot = (x, z, c, r) => { const [a, b] = P2(x, z); g.fillStyle = c; g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(a, b, r / k, 0, 7); g.fill(); g.stroke(); };
@@ -862,6 +958,7 @@ function toggleMap(on = !mapOpen) {
       + train.stations.map((s, i) => `<button data-t="${i}" style="--c:#1d5fd1"><i></i>🚉 ${esc(stName(s))}</button>`).join('')
       + '<p class="mut sv">Countryside</p><button data-n="view" style="--c:#15803d"><i></i>🔭 Summit viewpoint</button><button data-n="lake" style="--c:#0284c7"><i></i>🦆 Lakeside</button>'
       + '<button data-o="village" style="--c:#c2185b"><i></i>🏡 Village · Arshee</button><button data-o="farm" style="--c:#a16207"><i></i>🚜 Farmland</button><button data-o="forest" style="--c:#14532d"><i></i>🌲 Pine forest</button><button data-o="camp" style="--c:#1d4ed8"><i></i>🏔️ Everest base camp</button>';
+    fillDirections();
     const cv = $('#bm-cv'), r = cv.getBoundingClientRect(); cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio;
   }
 }
@@ -883,8 +980,8 @@ $('#bm-list').onclick = e => {
 };
 $('#bm-cv').onclick = e => {
   if (chase) { toast('🚨 No fast travel during a police chase!', '#1d4ed8'); return; }
-  const cv = e.currentTarget, r = cv.getBoundingClientRect(), k = Math.min(cv.width / mapImg.width, cv.height / mapImg.height) * .94;
-  const mx = ((e.clientX - r.left) * devicePixelRatio - (cv.width - mapImg.width * k) / 2) / k, my = ((e.clientY - r.top) * devicePixelRatio - (cv.height - mapImg.height * k) / 2) / k;
+  const cv = e.currentTarget, r = cv.getBoundingClientRect(), k = Math.min(cv.width / mapImg.lw, cv.height / mapImg.lh) * .94;
+  const mx = ((e.clientX - r.left) * devicePixelRatio - (cv.width - mapImg.lw * k) / 2) / k, my = ((e.clientY - r.top) * devicePixelRatio - (cv.height - mapImg.lh * k) / 2) / k;
   const wx = mx / mapScale + mapOff[0], wz = my / mapScale + mapOff[1];
   const j = Math.round((wz + P / 2) / P), z = j * P - P / 2 + LANE;
   travelReset();
@@ -967,7 +1064,7 @@ const closeMenus = () => { toggleMap(false); $('#help').hidden = true; $('#cafe'
 function toggleFoot() { if (walker.active) getIn(); else getOut(); }
 addEventListener('keydown', e => {
   if (!running) return;
-  if (e.target.matches && e.target.matches('input, textarea')) return;
+  if (e.target.matches && e.target.matches('input, textarea, select')) return;
   if (e.code === 'Escape') { if (viewing) { stopView(); return; } closeMenus(); return; }
   if (menuOpen()) { if (e.code === 'KeyM' && mapOpen) toggleMap(false); return; }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
@@ -1062,7 +1159,7 @@ function loop(now) {
   world.turbines.forEach((t, i) => t.rotation.z += dt * (.6 + i % 3 * .1));
   updateNight(dt);
   updateCamera(dt);
-  if (running) { updateHud(dt); if (!walker.room) { drawMap(mini, true); if (mapOpen) drawMap($('#bm-cv'), false); } }
+  if (running) { updateHud(dt); updateRoute(dt); if (!walker.room) { drawMap(mini, true); if (mapOpen) drawMap($('#bm-cv'), false); } }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }

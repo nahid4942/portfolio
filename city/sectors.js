@@ -240,8 +240,8 @@ export function buildSectors(D, X) {
   sectors.push({ id: 'town', name: 'Market Street', color: '#d9a300', style: 'shop', items: [['City Hospital', 'hospital'], ['Bank', 'bank'], ['Super Market', 'market'], ['Hotel', 'hotel'],
     ['Barber Shop', 'barber'], ['Flower Shop', 'flowers'], ['Burger Restaurant', 'burgers'], ['Police Station', 'police']].map(([title, place]) => ({ title, place })) });
   // Maple Residences: blocks of flats and pairs of family houses (no portfolio content).
-  sectors.push({ id: 'homes', name: 'Maple Residences', color: '#0f766e', style: 'house', blocks: 3,
-    items: ['Maple Court', 'Rose Cottages', 'Lake View Flats', 'Palm Houses', 'Green Heights', 'Lily Cottages', 'Sunset Flats', 'Cedar Houses', 'River Side', 'Olive Cottages', 'Sky Gardens', 'Fern Houses']
+  sectors.push({ id: 'homes', name: 'Maple Residences', color: '#0f766e', style: 'house', 
+    items: ['Maple Court', 'Rose Cottages', 'Lake View Flats', 'Palm Houses', 'Green Heights', 'Lily Cottages', 'Sunset Flats', 'Cedar Houses']
       .map((title, i) => ({ title, home: i % 2 ? 'houses' : 'flats' })) });
   // Agent District: 8 blocks. Block 1 has the four offices, block 2 two large halls; the rest are fenced plots.
   sectors.push({ id: 'agents', name: 'Agent District', color: '#4f46e5', style: 'office', blocks: 8, reserve: true,
