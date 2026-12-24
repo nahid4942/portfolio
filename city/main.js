@@ -46,7 +46,7 @@ const stName = st => st.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()
 
 /* ---------- renderer / scene ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, canvas: $('#gl'), powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;   // keeps the paint colours flat and bright, like an illustration renderer.toneMappingExposure = 1.0;
@@ -59,7 +59,7 @@ scene.background = DAY.bg.clone();
 scene.fog = new THREE.Fog(DAY.fog.clone(), 170, 950);
 const hemi = new THREE.HemisphereLight('#ffffff', '#86967a', 1.25); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff3df', 2.6);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.setScalar(Math.min(4096, renderer.capabilities.maxTextureSize));
 Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 400 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5;
 scene.add(sun, sun.target);
@@ -495,7 +495,7 @@ function setMode(m) {
   cockpit.visible = mode === 0 && inCar;
   player.traverse(o => { if (o.name === 'cabin' || o.name === 'roof') o.visible = !(mode === 0 && inCar); });
   camera.fov = FOVS[mode]; camera.updateProjectionMatrix();
-  document.body.classList.toggle('iso', mode === 2 && !walker.room); setFog();
+  setFog();
   world.districts.forEach(d => d.label.visible = false);   // far too big through the long lens; the HUD names the district
   const s = mode === 2 ? 110 : 75; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s }); sun.shadow.camera.updateProjectionMatrix();
   $('#mode').textContent = (inCar ? MODES : FOOT_MODES)[mode];
@@ -804,8 +804,10 @@ function drawStaticMap() {
   const W = Math.max(b.x1, ex.x1, o.x1) + M - X0, H = Math.max(b.z1, ex.z1, o.z1) + M - Z0, S = 1000 / Math.max(W, H);
   followK = 1.6 * (560 / Math.max(b.x1 - b.x0 + M * 2, b.z1 - b.z0 + M * 2)) / S;
   mapScale = S; mapOff = [X0, Z0];
-  const c = T.canvas(Math.ceil(W * S), Math.ceil(H * S)), g = c.getContext('2d');
-  g.fillStyle = '#86c64f'; g.fillRect(0, 0, c.width, c.height);
+  const R = 3;                                          // drawn at 3x so it stays sharp when zoomed in
+  const c = T.canvas(Math.ceil(W * S) * R, Math.ceil(H * S) * R), g = c.getContext('2d');
+  c.lw = c.width / R; c.lh = c.height / R; g.scale(R, R);
+  g.fillStyle = '#86c64f'; g.fillRect(0, 0, c.lw, c.lh);
   nature.drawMap(g, X0, Z0, S); farms.drawMap(g, X0, Z0, S); outskirts.drawMap(g, X0, Z0, S);
   // railway
   g.strokeStyle = '#6b6560'; g.lineWidth = 3; g.setLineDash([5, 3]); g.beginPath();
@@ -832,15 +834,17 @@ function drawStaticMap() {
   mapImg = c;
 }
 function drawMap(cv, follow) {
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height, f = focus();
+  const res = follow ? cv.width / 220 : 1;                // the minimap has more pixels than its 220-unit design
+  const g = cv.getContext('2d'), W = cv.width / res, H = cv.height / res, f = focus();
+  g.setTransform(res, 0, 0, res, 0, 0); g.imageSmoothingQuality = 'high';
   g.fillStyle = '#86c64f'; g.fillRect(0, 0, W, H);
-  const k = follow ? followK : Math.min(W / mapImg.width, H / mapImg.height) * .94;
+  const k = follow ? followK : Math.min(W / mapImg.lw, H / mapImg.lh) * .94;
   const P2 = (x, z) => [(x - mapOff[0]) * mapScale, (z - mapOff[1]) * mapScale];
   const [cx, cz] = P2(f.x, f.z);
   g.save();
   if (follow) { g.translate(W / 2, H / 2); g.scale(k, k); g.translate(-cx, -cz); }
-  else { g.translate((W - mapImg.width * k) / 2, (H - mapImg.height * k) / 2); g.scale(k, k); }
-  g.drawImage(mapImg, 0, 0);
+  else { g.translate((W - mapImg.lw * k) / 2, (H - mapImg.lh * k) / 2); g.scale(k, k); }
+  g.drawImage(mapImg, 0, 0, mapImg.lw, mapImg.lh);
   if (!follow) {
     g.textAlign = 'center'; g.font = `800 ${9 / k}px ${T.FONT}`;
     for (const d of world.districts) { const [x, y] = P2((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3 / k; g.strokeText(d.sector.area, x, y); g.fillText(d.sector.area, x, y); }
@@ -891,8 +895,8 @@ $('#bm-list').onclick = e => {
 };
 $('#bm-cv').onclick = e => {
   if (chase) { toast('🚨 No fast travel during a police chase!', '#1d4ed8'); return; }
-  const cv = e.currentTarget, r = cv.getBoundingClientRect(), k = Math.min(cv.width / mapImg.width, cv.height / mapImg.height) * .94;
-  const mx = ((e.clientX - r.left) * devicePixelRatio - (cv.width - mapImg.width * k) / 2) / k, my = ((e.clientY - r.top) * devicePixelRatio - (cv.height - mapImg.height * k) / 2) / k;
+  const cv = e.currentTarget, r = cv.getBoundingClientRect(), k = Math.min(cv.width / mapImg.lw, cv.height / mapImg.lh) * .94;
+  const mx = ((e.clientX - r.left) * devicePixelRatio - (cv.width - mapImg.lw * k) / 2) / k, my = ((e.clientY - r.top) * devicePixelRatio - (cv.height - mapImg.lh * k) / 2) / k;
   const wx = mx / mapScale + mapOff[0], wz = my / mapScale + mapOff[1];
   const j = Math.round((wz + P / 2) / P), z = j * P - P / 2 + LANE;
   travelReset();
