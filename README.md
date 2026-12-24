@@ -28,6 +28,8 @@ Press `J` (or 📋) to give any office a task. Its agents leave their break, wor
 
 The game opens in a diorama view, a compact isometric look at the city; `C` switches to the driver and chase views.
 
+The map is a stylised Uttara, Dhaka: each portfolio district is a sector, with its buildings spread among homes around Uttara Lake and the main roads.
+
 Green Village has a farmers market (press `E` at a stall to buy), small shops, orchards and a duck pond.
 
 Earn money as a taxi driver or as a server at the Workspace Café; the cash counter in the Bank lends it (`city/bank.js`, checked by `node city/bank.test.mjs`).

@@ -817,6 +817,8 @@ function drawStaticMap() {
     g.fillStyle = '#d8d8d3'; g.fillRect(x, y, 44 * S, 44 * S);
     g.fillStyle = sec ? sec.color : '#79c043'; g.globalAlpha = sec ? .35 : 1; g.fillRect(x + 3 * S, y + 3 * S, 38 * S, 38 * S); g.globalAlpha = 1;
   }
+  g.fillStyle = '#4fb3e8'; g.fillRect((world.lake.x0 - X0) * S, (world.lake.z0 - Z0) * S, (world.lake.x1 - world.lake.x0) * S, (world.lake.z1 - world.lake.z0) * S);
+  g.fillStyle = '#3d4046'; for (let j = 1; j < world.GH; j++) g.fillRect((world.lake.x0 - X0) * S, (j * 58 - 36 - Z0) * S, (world.lake.x1 - world.lake.x0) * S, 14 * S);
   for (const bd of world.buildings) { g.fillStyle = bd.it.sector.color; const c = bd.lot; g.beginPath(); g.arc((c.ox - X0) * S, (c.oz - c.b * 6 - Z0) * S, 5 * S + 1.5, 0, 7); g.fill(); }
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const icon = (x, y, e) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.font = '12px sans-serif'; g.fillText(e, x, y + 1); };
@@ -840,8 +842,12 @@ function drawMap(cv, follow) {
   else { g.translate((W - mapImg.width * k) / 2, (H - mapImg.height * k) / 2); g.scale(k, k); }
   g.drawImage(mapImg, 0, 0);
   if (!follow) {
-    g.textAlign = 'center'; g.font = `800 ${11 / k * 1.1}px ${T.FONT}`;
-    for (const d of world.districts) { const [x, y] = P2((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3 / k; g.strokeText(d.sector.name, x, y); g.fillText(d.sector.name, x, y); }
+    g.textAlign = 'center'; g.font = `800 ${9 / k}px ${T.FONT}`;
+    for (const d of world.districts) { const [x, y] = P2((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3 / k; g.strokeText(d.sector.area, x, y); g.fillText(d.sector.area, x, y); }
+  }
+  if (!follow) {
+    g.font = `700 ${7 / k}px ${T.FONT}`;
+    for (const r of world.roads) { const [x, y] = P2(r.x, r.z); g.save(); g.translate(x, y); if (r.vertical) g.rotate(-Math.PI / 2); g.fillStyle = '#fde68a'; g.strokeStyle = '#000'; g.lineWidth = 3 / k; g.strokeText(r.name, 0, 0); g.fillText(r.name, 0, 0); g.restore(); }
   }
   if (active) { const [x, y] = P2(active.front.x, active.front.z); g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(x, y, 9 / k, 0, 7); g.stroke(); }
   const dot = (x, z, c, r) => { const [a, b] = P2(x, z); g.fillStyle = c; g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(a, b, r / k, 0, 7); g.fill(); g.stroke(); };
