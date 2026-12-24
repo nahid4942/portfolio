@@ -26,6 +26,8 @@ A drivable low-poly city built from the same portfolio data as `index.html`.
 
 Press `J` (or 📋) to give any office a task. Its agents leave their break, work at their desks, carry the file to the next one, and the last walks the report to the shelf in the Workspace Café, where `E` opens it. The work is simulated: no AI is called.
 
+The game opens in a diorama view, a compact isometric look at the city; `C` switches to the driver and chase views.
+
 Earn money as a taxi driver or as a server at the Workspace Café; the cash counter in the Bank lends it (`city/bank.js`, checked by `node city/bank.test.mjs`).
 
 Market Street hospital, bank, super market, barber shop and police station can be walked into; Maple Residences adds three blocks of colourful brick townhouses (`city/homes.js`).
