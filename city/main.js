@@ -47,9 +47,9 @@ const stName = st => st.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()
 
 /* ---------- renderer / scene ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, canvas: $('#gl'), powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.NeutralToneMapping;   // keeps the paint colours flat and bright, like an illustration renderer.toneMappingExposure = 1.0;
 T.setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
@@ -60,7 +60,7 @@ scene.background = DAY.bg.clone();
 scene.fog = new THREE.Fog(DAY.fog.clone(), 170, 950);
 const hemi = new THREE.HemisphereLight('#ffffff', '#86967a', 1.25); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff3df', 2.6);
-sun.castShadow = true; sun.shadow.mapSize.setScalar(Math.min(4096, renderer.capabilities.maxTextureSize));
+sun.castShadow = true; sun.shadow.mapSize.setScalar(2048);
 Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 400 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5;
 scene.add(sun, sun.target);
@@ -170,7 +170,7 @@ $('#go').onclick = () => { $('#start').hidden = true; $('#hud').hidden = false; 
 /* ---------- player car ---------- */
 function buildPlayer() {
   if (player) scene.remove(player);
-  player = makeCar(carPaint, { type: carType }); cockpit = makeCockpit();
+  player = makeCar(carPaint, { type: carType, parts: true }); cockpit = makeCockpit();
   cockpit.position.y = CAR_TYPES[carType].eye - 1.46;
   player.add(cockpit); scene.add(player);
   cockpit.getObjectByName('cup').visible = !!buff && !walker.cup;
@@ -883,7 +883,7 @@ function drawStaticMap() {
   const W = Math.max(b.x1, ex.x1, o.x1) + M - X0, H = Math.max(b.z1, ex.z1, o.z1) + M - Z0, S = 1000 / Math.max(W, H);
   followK = 1.6 * (560 / Math.max(b.x1 - b.x0 + M * 2, b.z1 - b.z0 + M * 2)) / S;
   mapScale = S; mapOff = [X0, Z0];
-  const R = 3;                                          // drawn at 3x so it stays sharp when zoomed in
+  const R = 2;                                          // drawn at 2x: sharp when zoomed, without a huge bitmap
   const c = T.canvas(Math.ceil(W * S) * R, Math.ceil(H * S) * R), g = c.getContext('2d');
   c.lw = c.width / R; c.lh = c.height / R; g.scale(R, R);
   g.fillStyle = '#86c64f'; g.fillRect(0, 0, c.lw, c.lh);
@@ -1115,7 +1115,13 @@ $('#view-x').onclick = stopView;
 /* ---------- loop ---------- */
 let last = performance.now();
 const mini = $('#mini');
+let frameNo = 0, slowFor = 0, frameAvg = 16;
 function loop(now) {
+  const raw = now - last;
+  // under about 35 fps for three seconds: render fewer pixels (once; it never flips back)
+  if (raw < 500) { frameAvg += (raw - frameAvg) * .05; slowFor = frameAvg > 28 ? slowFor + raw : 0; }
+  if (slowFor > 3000 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); slowFor = 0; }
+  renderer.shadowMap.needsUpdate = !(++frameNo & 1) || frameNo < 3;
   const dt = Math.min(.12, (now - last) / 1000); last = now;
   crashCool -= dt;
   if (running && !menuOpen() && !viewing) {
@@ -1159,7 +1165,7 @@ function loop(now) {
   world.turbines.forEach((t, i) => t.rotation.z += dt * (.6 + i % 3 * .1));
   updateNight(dt);
   updateCamera(dt);
-  if (running) { updateHud(dt); updateRoute(dt); if (!walker.room) { drawMap(mini, true); if (mapOpen) drawMap($('#bm-cv'), false); } }
+  if (running) { updateHud(dt); updateRoute(dt); if (!walker.room && frameNo % 4 === 0) { drawMap(mini, true); if (mapOpen) drawMap($('#bm-cv'), false); } }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }

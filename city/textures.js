@@ -76,14 +76,16 @@ function fit(g, text, weight, max, size) {
   return s;
 }
 /* A storefront sign like "FOOD MARKET": colored plate, white bold letters. */
+const signs = new Map();
 export function signTex(text, color, light) {
-  const c = canvas(512, 112), g = c.getContext('2d');
+  const key = `${text}|${color}|${light}`; if (signs.has(key)) return signs.get(key);
+  const c = canvas(384, 84), g = c.getContext('2d'); g.scale(.75, .75);
   const label = String(text || '').toUpperCase().slice(0, 28);
   g.fillStyle = light ? '#ffffff' : color; rr(g, 0, 0, 512, 112, 14); g.fill();
   g.fillStyle = light ? color : '#ffffff';
   fit(g, label, 800, 470, 66);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, 256, 60);
-  return tex(c);
+  const made = tex(c); signs.set(key, made); return made;
 }
 
 export function pylonTex(name, color) {

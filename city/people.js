@@ -2,7 +2,7 @@
    They walk and jog around the blocks, walk dogs, chat, check their phones, sit on benches and buy coffee.
    They jump out of the way of the car and shout at the driver. A car that hits one knocks them down. */
 import * as THREE from 'three';
-import { rng } from './world.js';
+import { bake, rng } from './world.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import * as T from './textures.js';
 
@@ -77,6 +77,8 @@ export function makePerson(o = {}) {
   const head = part(G.head, skin, 0, 1.64, 0, 'head');
   part(G.face, m('#1f2329'), 0, 0, 0, null, head);
   part(G.hair[o.style || (o.long ? 'long' : 'short')], hair, 0, 0, 0, null, head);
+  bake(g);
+  g.traverse(x => { if (x.isMesh) x.castShadow = !x.name || x.name.startsWith('leg'); });   // body and legs are enough for a shadow
   return g;
 }
 /* a knee bends while its leg swings forward */
