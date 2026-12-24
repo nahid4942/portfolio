@@ -842,7 +842,9 @@ function updateRoute(dt) {
     else if (route.wait <= 0) { route.wait = 2; route.path = findRoute(p, route.to) || route.path; }
   }
   const t = nextTurn(route.path), m = d => d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`;
-  const text = !route.live ? `🗺️ Route to ${route.to.name}: ${m(length(route.path))}` : (t.side ? `${t.side === 'left' ? '⬅️' : '➡️'} In ${m(t.dist)} turn ${t.side}` : '⬆️ Straight on') + ` · ${m(length(route.path))} to ${route.to.name}`;
+  // facing away from the first leg: say so before any left or right
+  const [a, b] = route.path, f = walker.active ? walker.h : car.h, back = b && -Math.sin(f) * (b[0] - a[0]) - Math.cos(f) * (b[1] - a[1]) < -.5 * Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const text = !route.live ? `🗺️ Route to ${route.to.name}: ${m(length(route.path))}` : (back ? '↩️ Turn around' : t.side ? `${t.side === 'left' ? '⬅️' : '➡️'} In ${m(t.dist)} turn ${t.side}` : '⬆️ Straight on') + ` · ${m(length(route.path))} to ${route.to.name}`;
   if ($('#nav-t').textContent !== text) $('#nav-t').textContent = text;
   $('#nav').hidden = false;
   if (!navArrows) {   // chevrons painted along the road ahead
@@ -926,14 +928,14 @@ function drawMap(cv, follow) {
     g.textAlign = 'center'; g.font = `800 ${9 / k}px ${T.FONT}`;
     for (const d of world.districts) { const [x, y] = P2((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3 / k; g.strokeText(d.sector.area, x, y); g.fillText(d.sector.area, x, y); }
   }
+  if (!follow) {
+    g.font = `700 ${7 / k}px ${T.FONT}`;
+    for (const r of world.roads) { const [x, y] = P2(r.x, r.z); g.save(); g.translate(x, y); if (r.vertical) g.rotate(-Math.PI / 2); g.fillStyle = '#fde68a'; g.strokeStyle = '#000'; g.lineWidth = 3 / k; g.strokeText(r.name, 0, 0); g.fillText(r.name, 0, 0); g.restore(); }
+  }
   if (route) {
     const line = (color, w) => { g.strokeStyle = color; g.lineWidth = w / k; g.beginPath(); route.path.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](...P2(x, z))); g.stroke(); };
     g.lineJoin = g.lineCap = 'round'; line('#fff', follow ? 7 : 6); line('#2563eb', follow ? 4 : 3.5);
     const [x, y] = P2(route.to.x, route.to.z); g.fillStyle = '#dc2626'; g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(x, y, 6 / k, 0, 7); g.fill(); g.stroke();
-  }
-  if (!follow) {
-    g.font = `700 ${7 / k}px ${T.FONT}`;
-    for (const r of world.roads) { const [x, y] = P2(r.x, r.z); g.save(); g.translate(x, y); if (r.vertical) g.rotate(-Math.PI / 2); g.fillStyle = '#fde68a'; g.strokeStyle = '#000'; g.lineWidth = 3 / k; g.strokeText(r.name, 0, 0); g.fillText(r.name, 0, 0); g.restore(); }
   }
   if (active) { const [x, y] = P2(active.front.x, active.front.z); g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(x, y, 9 / k, 0, 7); g.stroke(); }
   const dot = (x, z, c, r) => { const [a, b] = P2(x, z); g.fillStyle = c; g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(a, b, r / k, 0, 7); g.fill(); g.stroke(); };
