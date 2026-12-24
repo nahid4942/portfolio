@@ -49,11 +49,11 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, canvas: $('#gl'), po
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.NeutralToneMapping;   // keeps the paint colours flat and bright, like an illustration renderer.toneMappingExposure = 1.0;
 T.setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
 const scene = new THREE.Scene();
-const DAY = { bg: new THREE.Color('#bfe1f6'), fog: new THREE.Color('#cde7f7'), sky: new THREE.Color('#ffffff'), ground: new THREE.Color('#86967a'), sun: new THREE.Color('#fff3df') };
+const DAY = { bg: new THREE.Color('#cfe6f5'), fog: new THREE.Color('#eadfd6'), sky: new THREE.Color('#fff6ee'), ground: new THREE.Color('#a89c9a'), sun: new THREE.Color('#ffe2bd') };
 const NIGHT = { bg: new THREE.Color('#0a1330'), fog: new THREE.Color('#111c3d'), sky: new THREE.Color('#5d76c4'), ground: new THREE.Color('#1c2236'), sun: new THREE.Color('#9db4ff') };
 scene.background = DAY.bg.clone();
 scene.fog = new THREE.Fog(DAY.fog.clone(), 170, 950);
@@ -89,8 +89,10 @@ const car = { x: 0, z: 0, h: 0, v: 0, steer: 0, y: 0 };
 const walker = { active: false, x: 0, z: 0, y: 0, h: 0, v: 0, phase: 0, sitting: null, cup: null, room: false, train: false };
 let avatar = null, handCup = null;
 const keys = {};
-let mode = 0; // 0 first person, 1 chase, 2 overview
-const MODES = ['Driver view', 'Chase view', 'City overview'], FOOT_MODES = ['First person', 'Third person', 'City overview'];
+let mode = 2; // 0 first person, 1 chase, 2 diorama (the default)
+// the diorama camera: a long lens from far off reads as a compact isometric model
+const ISO = new THREE.Vector3(141, 115, 141), FOVS = [72, 62, 22];
+const MODES = ['Driver view', 'Chase view', 'Diorama view'], FOOT_MODES = ['First person', 'Third person', 'Diorama view'];
 let lookYaw = 0, lookPitch = 0, dragging = false, active = null, district = null, mapOpen = false;
 let parked = null, parkT = 0, buff = null, refueling = false, lowWarned = false, emptyWarned = false;
 let chase = null, bustT = 0, carPitch = 0, barrierWarned = false;
@@ -150,7 +152,7 @@ async function boot() {
   buildPlayer();
   goTo(world.buildings[0]);
   drawStaticMap();
-  setMode(0);
+  setMode(mode);
   applyNight(nightT);
 
   $('#st-name').textContent = (D.site.name || 'My') + "'s Portfolio City";
@@ -371,10 +373,10 @@ function sitDown(ch) {
 function standUp() { if (walker.sitting) { const p = walker.sitting; p.taken = null; walker.sitting = null; walker.x = p.ap.x; walker.z = p.ap.z; } }
 
 /* reception and lounge of whichever building you walked into */
-let lobbyBack = null;
+let lobbyBack = null, roomMode = 2;
 function enterLobby(it) {
   fadeThrough(() => {
-    lobbyBack = { x: walker.x, y: walker.y, z: walker.z, h: walker.h };
+    lobbyBack = { x: walker.x, y: walker.y, z: walker.z, h: walker.h }; roomMode = mode;
     lobby.show(it); Object.assign(walker, { room: lobby, ...lobby.spawn, v: 0 });
     lobby.setInside(true); hideInfo(); setMode(0); applyNight(nightT); $('#hud').classList.add('room');
     toast(`🛎️ Welcome to ${esc(it.title)}`, it.sector.color);
@@ -383,7 +385,7 @@ function enterLobby(it) {
 function leaveLobby() {
   fadeThrough(() => {
     Object.assign(walker, { room: false, ...lobbyBack, v: 0 });
-    lobby.setInside(false); hideInfo(); applyNight(nightT); $('#hud').classList.remove('room');
+    lobby.setInside(false); hideInfo(); applyNight(nightT); $('#hud').classList.remove('room'); setMode(roomMode);
   });
 }
 const visit = d => ({ title: d.title, sub: 'Reception', body: d.body, stats: [], tags: [], links: [], sector: { id: 'town', name: 'Green Village & Market Street', color: '#15803d' }, floors: 1 });
@@ -401,6 +403,7 @@ function takeCar(c) {
 function fadeThrough(fn) { const f = $('#fade'); f.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => f.classList.remove('on'), 120); }, 520); }
 function enterRoom() {
   fadeThrough(() => {
+    roomMode = mode;
     Object.assign(walker, { room: secret, x: secret.spawn.x, z: secret.spawn.z, y: secret.spawn.y, h: 0, v: 0 });
     secret.setInside(true); setMode(0); $('#hud').classList.add('room');
     toast(`💗 Welcome, ${esc(secret.name || 'love')}`, '#db2777');
@@ -409,7 +412,7 @@ function enterRoom() {
 function exitRoom() {
   fadeThrough(() => {
     const d = secret.door; Object.assign(walker, { room: false, x: d.x, z: d.z, y: GRASS, v: 0 });
-    secret.setInside(false); applyNight(nightT); $('#hud').classList.remove('room');
+    secret.setInside(false); applyNight(nightT); $('#hud').classList.remove('room'); setMode(roomMode);
   });
 }
 
@@ -489,12 +492,18 @@ function setMode(m) {
   const inCar = !walker.active;
   cockpit.visible = mode === 0 && inCar;
   player.traverse(o => { if (o.name === 'cabin' || o.name === 'roof') o.visible = !(mode === 0 && inCar); });
-  camera.fov = [72, 62, 38][mode]; camera.updateProjectionMatrix();
-  world.districts.forEach(d => d.label.visible = mode === 2);
-  const s = mode === 2 ? 130 : 75; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s }); sun.shadow.camera.updateProjectionMatrix();
+  camera.fov = FOVS[mode]; camera.updateProjectionMatrix();
+  document.body.classList.toggle('iso', mode === 2 && !walker.room); setFog();
+  world.districts.forEach(d => d.label.visible = false);   // far too big through the long lens; the HUD names the district
+  const s = mode === 2 ? 110 : 75; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s }); sun.shadow.camera.updateProjectionMatrix();
   $('#mode').textContent = (inCar ? MODES : FOOT_MODES)[mode];
   if (avatar) avatar.visible = walker.active && (mode !== 0 || !!walker.sitting);
 }
+/* the diorama camera stands far back, so its haze has to start further out */
+function setFog() { const far = mode === 2 ? 190 : 0; scene.fog.near = lerp(170, 100, nightT) + far; scene.fog.far = lerp(950, 760, nightT) + far; }
+/* an arrow over your head (or your car) that shows through buildings, so the diorama never loses you */
+const pin = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.8, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffcf33', depthTest: false, transparent: true, fog: false, toneMapped: false }));
+pin.renderOrder = 9; scene.add(pin);
 function smoothTo(pos, look, fov, dt, k = 2.5) {
   camera.position.lerp(pos, Math.min(1, dt * k));
   ma.lookAt(camera.position, look, up); qa.setFromRotationMatrix(ma); camera.quaternion.slerp(qa, Math.min(1, dt * k * 1.3));
@@ -529,7 +538,7 @@ function updateCamera(dt) {
       camera.lookAt(tgt.set(px - Math.sin(h) * 10, py - .4 + lookPitch * 10, pz - Math.cos(h) * 10));
       if (Math.abs(camera.fov - 70) > .3) { camera.fov = 70; camera.updateProjectionMatrix(); }
     } else {
-      const want = mode === 1 ? tmp.set(px + Math.sin(h) * 4.2, w.y + 2.6, pz + Math.cos(h) * 4.2) : tmp.set(px + 70, 95, pz + 70);
+      const want = mode === 1 ? tmp.set(px + Math.sin(h) * 4.2, w.y + 2.6, pz + Math.cos(h) * 4.2) : tmp.set(px, w.y, pz).add(ISO);
       if (!camInit) camera.position.copy(want); else camera.position.lerp(want, Math.min(1, dt * 5));
       camera.lookAt(tgt.set(px, w.y + (mode === 1 ? 1.4 : 0), pz));
     }
@@ -544,12 +553,15 @@ function updateCamera(dt) {
     camInit = true;
   } else {
     const fx = -Math.sin(car.h), fz = -Math.cos(car.h);
-    const want = mode === 1 ? tmp.set(car.x - fx * 9, car.y + 3.8, car.z - fz * 9) : tmp.set(car.x + 95, 125, car.z + 95);
+    const want = mode === 1 ? tmp.set(car.x - fx * 9, car.y + 3.8, car.z - fz * 9) : tmp.set(car.x, car.y, car.z).add(ISO);
     const look = tgt.set(car.x + fx * (mode === 1 ? 4 : 0), car.y + (mode === 1 ? 1.4 : 0), car.z + fz * (mode === 1 ? 4 : 0));
-    if (!camInit) { camera.position.copy(want); camera.fov = [72, 62, 38][mode]; camera.updateProjectionMatrix(); } else camera.position.lerp(want, Math.min(1, dt * (mode === 1 ? 5 : 3)));
+    if (!camInit) { camera.position.copy(want); camera.fov = FOVS[mode]; camera.updateProjectionMatrix(); } else camera.position.lerp(want, Math.min(1, dt * (mode === 1 ? 5 : 3)));
     camera.lookAt(look);
     camInit = true;
   }
+  const me = walker.active ? walker : car;
+  pin.visible = mode === 2 && !viewing && !walker.train && !walker.room;
+  pin.position.set(me.x, me.y + (walker.active ? 4.2 : 5) + Math.sin(performance.now() / 250) * .25, me.z);
   const f = walker.train ? camera.position : focus();
   sun.position.set(f.x + 70, 110, f.z + 40); sun.target.position.set(f.x, 0, f.z);
   sky.position.copy(camera.position);
@@ -711,9 +723,9 @@ function makeGlow() {
 }
 function applyNight(k) {
   scene.background.lerpColors(DAY.bg, NIGHT.bg, k); scene.fog.color.lerpColors(DAY.fog, NIGHT.fog, k);
-  scene.fog.near = lerp(170, 100, k); scene.fog.far = lerp(950, 760, k);
-  hemi.intensity = lerp(1.25, .32, k); hemi.color.lerpColors(DAY.sky, NIGHT.sky, k); hemi.groundColor.lerpColors(DAY.ground, NIGHT.ground, k);
-  sun.intensity = lerp(2.6, .38, k); sun.color.lerpColors(DAY.sun, NIGHT.sun, k);
+  setFog();
+  hemi.intensity = lerp(1.7, .32, k); hemi.color.lerpColors(DAY.sky, NIGHT.sky, k); hemi.groundColor.lerpColors(DAY.ground, NIGHT.ground, k);
+  sun.intensity = lerp(2.1, .38, k); sun.color.lerpColors(DAY.sun, NIGHT.sun, k);
   renderer.toneMappingExposure = lerp(1, 1.2, k);
   const N = world.night;
   N.facades.forEach(m => m.emissiveIntensity = 1.15 * k);
