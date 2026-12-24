@@ -17,6 +17,7 @@ import { createWork } from './work.js';
 import { createParked } from './cars.js';
 import { createOutskirts, PRODUCE } from './outskirts.js';
 import { createLobby } from './lobby.js';
+import { findPath, advance, nextTurn, length } from './route.js';
 import { createServer } from './server.js';
 import { LOANS, INTEREST, borrow, repay } from './bank.js';
 import { createEverest } from './everest.js';
@@ -796,6 +797,82 @@ function updateHud(dt) {
   if ((saveTick += dt) > 5) { saveTick = 0; persist(); }
 }
 
+/* ---------- directions ---------- */
+let route = null, navArrows = null;                      // route = { path, to: {name, x, z}, live, wait }
+function destinations() {
+  const at = (name, p) => ({ name, x: p.x, z: p.z }), o = outskirts;
+  return [
+    ['Buildings', world.buildings.map(b => at(`${b.it.title} · ${b.it.sector.area}`, b.doorPoint))],
+    ['Shops and offices', places.doors.map(d => at(d.title, d))],
+    ['Services', world.services.map(s => at(s.label, s.road))],
+    ['Stations', train.stations.map(s => at(stName(s), s.spaces[1] || s.spaces[0]))],
+    ['Countryside', [at('Village · Arshee', { x: o.arshee.x - 8, z: o.village.zc }), at('Farmland', { x: o.vx - 20, z: o.lane }), at('Pine forest', { x: o.nx, z: o.forest.z1 - 8 }), at('Everest base camp', { x: o.nx, z: o.camp.z + 12 }),
+      at('Summit viewpoint', world.spaces.find(s => s.view)), at('Lakeside', world.spaces.find(s => s.lake))]]
+  ];
+}
+/* what a spot costs to cross: blocked, cheap on a road, dear across a lot or a field */
+function spotCost(x, z) {
+  if (!carOK(x, z)) return 0;
+  for (const o of world.obstacles.near(x, z)) {
+    if (o.off || o.door) continue;
+    if ((o.t === 'b' ? Math.hypot(x - clamp(x, o.x0, o.x1), z - clamp(z, o.z0, o.z1)) : Math.hypot(x - o.x, z - o.z) - o.r) < 1) return 0;
+  }
+  const b = world.bounds;
+  if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) {
+    const line = v => Math.abs(v + P / 2 - Math.round((v + P / 2) / P) * P), d = Math.min(line(x), line(z));
+    return d <= 2 ? 1 : d <= 7 ? 1.6 : 12;
+  }
+  return nature.plan.onRoad(x, z) || outskirts.roads.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) || Math.abs(z - outskirts.lane) < 3 ? 1 : 3;
+}
+const findRoute = (from, to) => findPath(spotCost, { x0: mapOff[0], z0: mapOff[1], x1: mapOff[0] + mapImg.lw / mapScale, z1: mapOff[1] + mapImg.lh / mapScale }, [from.x, from.z], [to.x, to.z]);
+function startRoute(to, from) {
+  const path = findRoute(from || focus(), to);
+  if (!path) { toast('No road to there from here', '#b45309'); return false; }
+  route = { path, to, live: !from, wait: 0 };
+  return true;
+}
+function endRoute() { route = null; $('#nav').hidden = true; if (navArrows) navArrows.count = 0; }
+function updateRoute(dt) {
+  if (!route || walker.room || walker.train) { if (navArrows) navArrows.count = 0; return; }
+  const p = focus(), here = [p.x, p.z];
+  if (route.live) {
+    const step = advance(route.path, here); route.wait -= dt;
+    if (Math.hypot(p.x - route.to.x, p.z - route.to.z) < 14) { toast(`📍 You have arrived: ${esc(route.to.name)}`, '#1d4ed8'); endRoute(); return; }
+    if (step.off < 14) route.path = step.path;
+    else if (route.wait <= 0) { route.wait = 2; route.path = findRoute(p, route.to) || route.path; }
+  }
+  const t = nextTurn(route.path), m = d => d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`;
+  const text = !route.live ? `🗺️ Route to ${route.to.name}: ${m(length(route.path))}` : (t.side ? `${t.side === 'left' ? '⬅️' : '➡️'} In ${m(t.dist)} turn ${t.side}` : '⬆️ Straight on') + ` · ${m(length(route.path))} to ${route.to.name}`;
+  if ($('#nav-t').textContent !== text) $('#nav-t').textContent = text;
+  $('#nav').hidden = false;
+  if (!navArrows) {   // chevrons painted along the road ahead
+    const g = new THREE.BufferGeometry().setFromPoints([[0, -1.1], [1.1, .7], [0, .1], [0, -1.1], [0, .1], [-1.1, .7]].map(([x, z]) => new THREE.Vector3(x, 0, z)));
+    navArrows = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#38bdf8', side: THREE.DoubleSide, toneMapped: false }), 60);
+    navArrows.frustumCulled = false; scene.add(navArrows);
+  }
+  const mat = new THREE.Matrix4(); let n = 0, next = 6, run = 0;
+  for (let i = 1; i < route.path.length && n < 60; i++) {
+    const [ax, az] = route.path[i - 1], [bx, bz] = route.path[i], len = Math.hypot(bx - ax, bz - az);
+    for (; next <= run + len && n < 60; next += 5) {
+      const k = (next - run) / len, x = ax + (bx - ax) * k, z = az + (bz - az) * k;
+      navArrows.setMatrixAt(n++, mat.makeRotationY(Math.atan2(-(bx - ax), -(bz - az))).setPosition(x, groundAt(x, z) + .15, z));
+    }
+    run += len;
+  }
+  navArrows.count = n; navArrows.instanceMatrix.needsUpdate = true;
+}
+function fillDirections() {
+  const list = destinations(), flat = list.flatMap(g => g[1]);
+  const opts = list.map(([label, items]) => `<optgroup label="${label}">` + items.map(d => `<option value="${flat.indexOf(d)}">${esc(d.name)}</option>`).join('') + '</optgroup>').join('');
+  for (const [el, first] of [[$('#dir-from'), '<option value="">📍 Where I am</option>'], [$('#dir-to'), '<option value="">Choose a place…</option>']]) { const keep = el.value; el.innerHTML = first + opts; el.value = keep; }
+  $('#dir').onsubmit = e => {
+    e.preventDefault();
+    const to = flat[$('#dir-to').value], from = $('#dir-from').value === '' ? null : flat[$('#dir-from').value];
+    if (to && to !== from && startRoute(to, from) && !from) toggleMap(false);   // a preview between two places stays on the map
+  };
+}
+$('#nav-x').onclick = endRoute;
+
 /* ---------- minimap ---------- */
 let mapImg, mapScale, mapOff, followK = 1.6;
 const SV_ICON = { fuel: '⛽', cafe: '☕', garage: '🅿️', workspace: '💻' };
@@ -849,6 +926,11 @@ function drawMap(cv, follow) {
     g.textAlign = 'center'; g.font = `800 ${9 / k}px ${T.FONT}`;
     for (const d of world.districts) { const [x, y] = P2((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3 / k; g.strokeText(d.sector.area, x, y); g.fillText(d.sector.area, x, y); }
   }
+  if (route) {
+    const line = (color, w) => { g.strokeStyle = color; g.lineWidth = w / k; g.beginPath(); route.path.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](...P2(x, z))); g.stroke(); };
+    g.lineJoin = g.lineCap = 'round'; line('#fff', follow ? 7 : 6); line('#2563eb', follow ? 4 : 3.5);
+    const [x, y] = P2(route.to.x, route.to.z); g.fillStyle = '#dc2626'; g.strokeStyle = '#fff'; g.lineWidth = 2 / k; g.beginPath(); g.arc(x, y, 6 / k, 0, 7); g.fill(); g.stroke();
+  }
   if (!follow) {
     g.font = `700 ${7 / k}px ${T.FONT}`;
     for (const r of world.roads) { const [x, y] = P2(r.x, r.z); g.save(); g.translate(x, y); if (r.vertical) g.rotate(-Math.PI / 2); g.fillStyle = '#fde68a'; g.strokeStyle = '#000'; g.lineWidth = 3 / k; g.strokeText(r.name, 0, 0); g.fillText(r.name, 0, 0); g.restore(); }
@@ -874,6 +956,7 @@ function toggleMap(on = !mapOpen) {
       + train.stations.map((s, i) => `<button data-t="${i}" style="--c:#1d5fd1"><i></i>🚉 ${esc(stName(s))}</button>`).join('')
       + '<p class="mut sv">Countryside</p><button data-n="view" style="--c:#15803d"><i></i>🔭 Summit viewpoint</button><button data-n="lake" style="--c:#0284c7"><i></i>🦆 Lakeside</button>'
       + '<button data-o="village" style="--c:#c2185b"><i></i>🏡 Village · Arshee</button><button data-o="farm" style="--c:#a16207"><i></i>🚜 Farmland</button><button data-o="forest" style="--c:#14532d"><i></i>🌲 Pine forest</button><button data-o="camp" style="--c:#1d4ed8"><i></i>🏔️ Everest base camp</button>';
+    fillDirections();
     const cv = $('#bm-cv'), r = cv.getBoundingClientRect(); cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio;
   }
 }
@@ -979,7 +1062,7 @@ const closeMenus = () => { toggleMap(false); $('#help').hidden = true; $('#cafe'
 function toggleFoot() { if (walker.active) getIn(); else getOut(); }
 addEventListener('keydown', e => {
   if (!running) return;
-  if (e.target.matches && e.target.matches('input, textarea')) return;
+  if (e.target.matches && e.target.matches('input, textarea, select')) return;
   if (e.code === 'Escape') { if (viewing) { stopView(); return; } closeMenus(); return; }
   if (menuOpen()) { if (e.code === 'KeyM' && mapOpen) toggleMap(false); return; }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
@@ -1074,7 +1157,7 @@ function loop(now) {
   world.turbines.forEach((t, i) => t.rotation.z += dt * (.6 + i % 3 * .1));
   updateNight(dt);
   updateCamera(dt);
-  if (running) { updateHud(dt); if (!walker.room) { drawMap(mini, true); if (mapOpen) drawMap($('#bm-cv'), false); } }
+  if (running) { updateHud(dt); updateRoute(dt); if (!walker.room) { drawMap(mini, true); if (mapOpen) drawMap($('#bm-cv'), false); } }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }

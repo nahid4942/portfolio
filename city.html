@@ -36,6 +36,7 @@
   <div id="parked" hidden><b>🅿 Parked at <span id="pk-title"></span></b><span>Reverse out with <kbd>S</kbd> to keep driving</span></div>
   <aside id="info" hidden></aside>
   <div id="toast"></div>
+  <div id="nav" role="status" hidden><span id="nav-t"></span><button id="nav-x" class="chip" aria-label="End directions">✕</button></div>
 </div>
 
 <div id="touch" hidden>
@@ -45,6 +46,7 @@
 
 <div id="bigmap" hidden><div class="card">
   <div class="hd"><h2>City map</h2><span class="mut">Click a district to drive there, or click anywhere on the map.</span><button id="bm-x" class="chip">✕</button></div>
+  <form id="dir"><label>From <select id="dir-from"></select></label><label>To <select id="dir-to" required></select></label><button class="btn">Get directions</button></form>
   <div class="bd"><canvas id="bm-cv"></canvas><div id="bm-list"></div></div>
 </div></div>
 
