@@ -15,7 +15,7 @@ import { createWorkspace } from './workspace.js';
 import { createPlaces, FOOD } from './places.js';
 import { createWork } from './work.js';
 import { createParked } from './cars.js';
-import { createOutskirts } from './outskirts.js';
+import { createOutskirts, PRODUCE } from './outskirts.js';
 import { createLobby } from './lobby.js';
 import { createServer } from './server.js';
 import { LOANS, INTEREST, borrow, repay } from './bank.js';
@@ -443,6 +443,7 @@ function footHint() {
   if (nearShelf()) return '📁 Press E to read the reports on the shelf';
   const ag = places.agentNear(w.x, w.z); if (ag) return `🤖 Press E to talk to ${ag.name} (${ag.skill})`;
   if (places.tellerNear(w.x, w.z)) return '🏦 Press E to ask for a loan';
+  if (outskirts.stallNear(w.x, w.z)) return '🧺 Press E to buy at the farmers market';
   if (places.counterNear(w.x, w.z)) return '🍔 Press E to order food';
   if (places.chairNear(w.x, w.z)) return '🪑 Press E to sit down';
   const pr = places.where(w.x, w.z); if (pr) return `🏢 ${pr.title}`;
@@ -472,6 +473,7 @@ function interact() {
   if (nearShelf()) { work.open(true); return; }
   const ag = places.agentNear(w.x, w.z); if (ag) { talking = ag; showInfo(ag.info); return; }
   if (places.tellerNear(w.x, w.z)) { openBank(); return; }
+  if (outskirts.stallNear(w.x, w.z)) { openCafe(true, PRODUCE); return; }
   if (places.counterNear(w.x, w.z)) { openCafe(true, true); return; }
   const pch = places.chairNear(w.x, w.z); if (pch) { sitDown(pch); return; }
   const cafe = world.services.find(s => s.type === 'cafe'), ch = people.chairNear(w.x, w.z);
@@ -655,8 +657,8 @@ function buyTicket(st) {
 }
 let menu = DRINKS;
 function openCafe(onFoot, food) {
-  menu = food ? FOOD : DRINKS;
-  cafeOnFoot = onFoot; ticketMode = false; $('#cafe-h').textContent = food ? '🍔 Burgers' : onFoot && ws.where(walker.x, walker.z, walker.y) ? `☕ ${ws.name}` : '☕ Drive-thru Café';
+  menu = Array.isArray(food) ? food : food ? FOOD : DRINKS;
+  cafeOnFoot = onFoot; ticketMode = false; $('#cafe-h').textContent = food === PRODUCE ? '🧺 Farmers Market' : food ? '🍔 Burgers' : onFoot && ws.where(walker.x, walker.z, walker.y) ? `☕ ${ws.name}` : '☕ Drive-thru Café';
   $('#cafe-list').innerHTML = menu.map((d, i) => `<button data-i="${i}" ${cash < d.price ? 'disabled' : ''}><span class="em">${d.emoji}</span><b>${esc(d.name)} <em>$${d.price}</em></b><small>${esc(d.desc)}</small></button>`).join('');
   $('#cafe-count').textContent = food ? `What will it be? You have $${Math.round(cash)}.` : (coffees ? `You've had ${coffees} coffee${coffees === 1 ? '' : 's'} here. ` : 'First time here? The barista says hi. ') + `You have $${Math.round(cash)}.` + (onFoot ? ' Grab a seat on the patio after ordering.' : '');
   if (!food && onFoot && ws.where(walker.x, walker.z, walker.y) === 'cafe') $('#cafe-list').innerHTML += `<button data-job><span class="em">🧑‍🍳</span><b>${server.on ? 'End your shift' : 'Work here'}</b><small>Serve coffee to customers and get paid per cup</small></button>`;
@@ -822,7 +824,7 @@ function drawStaticMap() {
   icon((nature.viewpoint.x - X0) * S, (nature.viewpoint.z - Z0) * S, '🔭');
   icon(((farms.area.x0 + farms.area.x1) / 2 - X0) * S, (farms.area.z0 + 8 - Z0) * S, '🚜');
   icon((nature.plan.pull.x0 + 6 - X0) * S, (nature.plan.pull.z1 + 4 - Z0) * S, '🦆');
-  icon((outskirts.camp.x - X0) * S, (outskirts.camp.z - Z0) * S, '🏔️'); icon((outskirts.arshee.x - X0) * S, (outskirts.arshee.z - Z0) * S, '🏡');
+  icon((outskirts.camp.x - X0) * S, (outskirts.camp.z - Z0) * S, '🏔️'); icon((outskirts.stalls[1].x - X0) * S, (outskirts.stalls[1].z - Z0) * S, '🧺'); icon((outskirts.arshee.x - X0) * S, (outskirts.arshee.z - Z0) * S, '🏡');
   for (const r of places.rooms) icon((r.icon.x - X0) * S, (r.icon.z - Z0) * S, r.icon.emoji || (r.counter ? '🍔' : '🤖'));
   for (const st of train.stations) { g.fillStyle = '#d8d8d3'; g.fillRect((st.plat.x0 - X0) * S, (st.plat.z0 - Z0) * S, (st.plat.x1 - st.plat.x0) * S, (st.plat.z1 - st.plat.z0) * S); icon((st.x - X0) * S, (st.z - Z0) * S, '🚉'); }
   mapImg = c;
