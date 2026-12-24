@@ -73,6 +73,57 @@ export class Batch {
   }
 }
 
+/* Fewer draw calls: merge a model's plain parts into one vertex-coloured mesh.
+   By default each moving part (limb, head) stays separate; `flat` merges the whole model, for things with no moving parts. */
+const BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: .15 });
+const plain = m => m.isMeshStandardMaterial && !m.map && !m.transparent && !m.vertexColors && m.roughness >= .2 && !m.emissive.getHex();
+function mergeParts(parts) {
+  const list = parts.map(([mesh, matrix]) => {
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    if (matrix) g.applyMatrix4(matrix);
+    const c = mesh.material.color, col = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < col.length; i += 3) col.set([c.r, c.g, c.b], i);
+    return g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  });
+  return mergeGeometries(list);
+}
+export function bake(node) {
+  for (const c of [...node.children]) bake(c);
+  const self = node.isMesh && plain(node.material);
+  const kids = node.children.filter(c => c.isMesh && !c.name && !c.children.length && plain(c.material));
+  if (kids.length + (self ? 1 : 0) < 2) return node;
+  const geo = mergeParts([...(self ? [[node]] : []), ...kids.map(c => { c.updateMatrix(); return [c, c.matrix]; })]);
+  node.remove(...kids);
+  if (self) { node.geometry = geo; node.material = BAKED; }
+  else { const m = new THREE.Mesh(geo, BAKED); m.castShadow = true; node.add(m); }
+  return node;
+}
+const flatCache = new Map();   // identical cars share their geometry
+export function bakeFlat(root, key) {
+  let made = flatCache.get(key);
+  if (!made) {
+    root.updateMatrixWorld(true);
+    const by = new Map(), moving = [];
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      if (o.name === 'pr' || o.name === 'pb') { moving.push(o); return; }   // police lights flash on their own
+      const mat = plain(o.material) ? BAKED : o.material;
+      if (!by.has(mat)) by.set(mat, []);
+      by.get(mat).push([o, o.matrixWorld]);
+    });
+    made = [...by].map(([mat, parts]) => [mat === BAKED ? mergeParts(parts) : mergeGeometries(parts.map(([o, m]) => {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+      return g.applyMatrix4(m);
+    })), mat]);
+    if (!moving.length) flatCache.set(key, made);
+    root.clear(); if (moving.length) root.add(...moving);
+  } else root.clear();
+  for (const [geo, mat] of made) { const m = new THREE.Mesh(geo, mat); m.castShadow = mat === BAKED; root.add(m); }
+  return root;
+}
+
 /* Spatial hash of obstacles for car collisions. */
 export class Obstacles {
   constructor(cell = 16) { this.cell = cell; this.g = new Map(); }
@@ -258,7 +309,8 @@ export function makeCar(color, opt = {}) {
     for (const [geo, mat, rx] of [[hg, hub, 0], [sg, dark, 0], [sg, dark, Math.PI / 2]]) { const m = new THREE.Mesh(geo, mat); m.rotation.x = rx; t.add(m); }
   }
   g.userData = { type, len, wr };
-  return g;
+  // only the player's car turns its wheels and hides its roof; every other car is one solid model
+  return opt.parts ? g : bakeFlat(g, [type, paintHex, !!opt.police, !!opt.ambulance].join());
 }
 export const randomCarColor = r => CAR_COLORS[Math.floor(r() * CAR_COLORS.length)];
 export const randomCarType = r => { const x = r(); return x < .44 ? 'sedan' : x < .56 ? 'taxi' : x < .7 ? 'suv' : x < .8 ? 'pickup' : x < .9 ? 'van' : 'sports'; };
