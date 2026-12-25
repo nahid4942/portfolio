@@ -72,11 +72,17 @@ export function buildMap(data) {
     for (let j = Math.floor((Math.min(s.a[1], s.b[1]) - 12) / B); j <= Math.floor((Math.max(s.a[1], s.b[1]) + 12) / B); j++) {
       const k = i + ',' + j; if (!hash.has(k)) hash.set(k, []); hash.get(k).push(s);
     }
-  const taken = [];
+  const taken = new Map();   // claimed land by 64 m cell
+  const cellsOf = ({ x0, x1, z0, z1 }, pad) => {
+    const out = [];
+    for (let i = Math.floor((x0 - pad) / B); i <= Math.floor((x1 + pad) / B); i++) for (let j = Math.floor((z0 - pad) / B); j <= Math.floor((z1 + pad) / B); j++) out.push(i + ',' + j);
+    return out;
+  };
+  const take = l => { for (const k of cellsOf(l, 0)) { if (!taken.has(k)) taken.set(k, []); taken.get(k).push(l); } };
   const free = l => {
     const { x0, x1, z0, z1 } = l;
     if (x0 < -W + 8 || x1 > W - 8 || z0 < -H + 8 || z1 > H - 8) return false;
-    if (taken.some(t => x0 < t.x1 + 1 && x1 > t.x0 - 1 && z0 < t.z1 + 1 && z1 > t.z0 - 1)) return false;
+    if (cellsOf(l, 1).some(k => (taken.get(k) || []).some(t => x0 < t.x1 + 1 && x1 > t.x0 - 1 && z0 < t.z1 + 1 && z1 > t.z0 - 1))) return false;
     for (let i = Math.floor(x0 / B); i <= Math.floor(x1 / B); i++) for (let j = Math.floor(z0 / B); j <= Math.floor(z1 / B); j++)
       for (const s of hash.get(i + ',' + j) || []) { const e = s.r.hw - .1; if (segBox(s.a[0], s.a[1], s.b[0], s.b[1], x0 - e, z0 - e, x1 + e, z1 + e)) return false; }
     for (let x = x0; ; x = Math.min(x1, x + 3)) { for (let z = z0; ; z = Math.min(z1, z + 3)) { if (waterAt(x, z)) return false; if (z === z1) break; } if (x === x1) break; }
@@ -109,7 +115,7 @@ export function buildMap(data) {
       if (d >= bd || from.some(f => Math.hypot(f.ox - l.ox, f.oz - l.oz) < apart) || !free(l)) continue;
       best = l; bd = d;
     }
-    if (best) taken.push(best);
+    if (best) take(best);
     else if (apart) return claim(hx, x, z);
     return best;
   }
@@ -117,9 +123,20 @@ export function buildMap(data) {
   function fill(hx, max, pick = Math.random) {
     const list = [...(cache[hx] || (cache[hx] = candidates(hx)))].map(l => [pick(), l]).sort((a, b) => a[0] - b[0]);
     const out = [];
-    for (const [, l] of list) { if (out.length >= max) break; if (free(l)) { taken.push(l); out.push(l); } }
+    for (const [, l] of list) { if (out.length >= max) break; if (free(l)) { take(l); out.push(l); } }
     return out;
   }
 
-  return { W, H, roads, water, roadAt, waterAt, nearestRoad, claim, fill };
+  /* land with no street frontage: every free hx × hz half-size rectangle, `clear` metres off roads and water */
+  function infill(hx, hz, clear = 2) {
+    const out = [];
+    for (let z = -H + hz; z <= H - hz; z += 4) for (let x = -W + hx; x <= W - hx; x += 4) {
+      if (!free({ x0: x - hx - clear, x1: x + hx + clear, z0: z - hz - clear, z1: z + hz + clear })) continue;
+      const l = { ox: x, oz: z, hx, x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz };
+      take(l); out.push(l);
+    }
+    return out;
+  }
+
+  return { W, H, roads, water, roadAt, waterAt, nearestRoad, claim, fill, infill };
 }

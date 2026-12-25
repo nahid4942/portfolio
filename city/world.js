@@ -460,31 +460,51 @@ export function buildWorld(scene, sectors, opts = {}) {
   // two more fuel stations out at the ends of town
   for (const [x, z] of [[-850, -350], [700, 300]]) { const lot = lotOf(map.claim(11, x, z)); dress(lot); serviceLot('fuel', lot); }
 
-  /* everywhere else along the streets: ordinary apartment blocks, instanced per map cell so they stay cheap */
+  /* everywhere else: apartment blocks on the streets, then residential complexes and odd buildings on the land behind.
+     All instanced per map cell so thousands stay cheap. */
   {
     const cells = new Map(), pr = rng(99);
     const PASTEL = ['#e8d5b7', '#d9a58b', '#c9d6c3', '#e6e2da', '#b9c7d9', '#e3b7a0', '#d8cbb0', '#c7b9d1', '#f0d9a0', '#cfd8dc'];
+    const cellAt = (x, z) => { const k = Math.floor(x / 320) + ',' + Math.floor(z / 320); if (!cells.has(k)) cells.set(k, { houses: [], grounds: [] }); return cells.get(k); };
+    const pastel = () => PASTEL[Math.floor(pr() * PASTEL.length)];
+    const house = (x, z, w, d, floors, color) => { cellAt(x, z).houses.push({ x, z, w, d, floors, color }); obstacles.box(x - w / 2 - .2, z - d / 2 - .2, x + w / 2 + .2, z + d / 2 + .2); };
+    const ground = (l, color) => cellAt(l.ox, l.oz).grounds.push({ ...l, color });
     for (const l of map.fill(11, 9999, rng(4242))) {
-      const lot = lotOf(l), key = Math.floor(l.ox / 320) + ',' + Math.floor(l.oz / 320);
-      if (!cells.has(key)) cells.set(key, []);
-      const floors = 3 + Math.floor(pr() * 4), w = 14 + pr() * 5, d = 10 + pr() * 3, cz = lot.oz - lot.b * (d / 2 + 1);
-      cells.get(key).push({ x: lot.ox, z: cz, w, d, floors, lot, color: PASTEL[Math.floor(pr() * PASTEL.length)] });
-      obstacles.box(lot.ox - w / 2 - .2, cz - d / 2 - .2, lot.ox + w / 2 + .2, cz + d / 2 + .2);
+      const lot = lotOf(l), w = 14 + pr() * 5, d = 10 + pr() * 3;
+      house(lot.ox, lot.oz - lot.b * (d / 2 + 1), w, d, 3 + Math.floor(pr() * 4), pastel());
+      ground(lot, '#d8d8d3');
       if (pr() < .7) lotTrees(lot, pr, 1);
     }
-    const unit = box(1, 1, 1), mats = [std('flatW', { color: '#ffffff' }), glassMat, col('#5b6168'), sidewalk], m = new THREE.Matrix4(), c = new THREE.Color();
-    for (const list of cells.values()) {
-      const floors = list.reduce((n, h) => n + h.floors, 0);
-      const [body, glass, roof, ground] = [list.length, floors, list.length, list.length].map((n, i) => new THREE.InstancedMesh(unit, mats[i], n));
+    /* a complex: four matching towers round a green courtyard */
+    for (const l of map.infill(22, 20)) {
+      slab(l); ground(l, '#cfc9bb');
+      const floors = 6 + Math.floor(pr() * 4), color = pastel();
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) house(l.ox + sx * 13.5, l.oz + sz * 12, 13, 11, floors, color);
+      cellAt(l.ox, l.oz).grounds.push({ x0: l.ox - 5, x1: l.ox + 5, z0: l.z0 + 3, z1: l.z1 - 3, color: '#79c043', top: .03 });
+      for (const dz of [-9, 0, 9]) T_.push([l.ox, l.oz + dz, .8 + pr() * .4]);
+    }
+    /* single houses and small blocks in the gaps that are left */
+    for (const [hx, hz] of [[9, 8], [6, 6]]) for (const l of map.infill(hx, hz, 1.5)) {
+      slab(l); ground(l, '#d8d8d3');
+      house(l.ox, l.oz, hx * 2 - 4 - pr() * 2, hz * 2 - 4 - pr() * 2, 2 + Math.floor(pr() * (hx > 6 ? 5 : 3)), pastel());
+      if (pr() < .35) T_.push([l.x0 + 1.2, l.z0 + 1.2, .7 + pr() * .3]);
+    }
+    const unit = box(1, 1, 1), mats = [std('flatW', { color: '#ffffff' }), glassMat, col('#5b6168'), std('flatW', { color: '#ffffff' })], m = new THREE.Matrix4(), c = new THREE.Color();
+    for (const { houses, grounds } of cells.values()) {
+      const floors = houses.reduce((n, h) => n + h.floors, 0);
+      const [body, glass, roof, ground_] = [houses.length, floors, houses.length, grounds.length].map((n, i) => new THREE.InstancedMesh(unit, mats[i], n));
       let f = 0;
-      list.forEach((h, i) => {
+      houses.forEach((h, i) => {
         const H = h.floors * 3.1;
         body.setMatrixAt(i, M4(h.x, GRASS + H / 2, h.z, 0, 0, 0, h.w, H, h.d)); body.setColorAt(i, c.set(h.color));
         roof.setMatrixAt(i, M4(h.x, GRASS + H + .25, h.z, 0, 0, 0, h.w + .5, .5, h.d + .5));
-        ground.setMatrixAt(i, M4(h.lot.ox, CURB / 2, (h.lot.z0 + h.lot.z1) / 2, 0, 0, 0, h.lot.x1 - h.lot.x0, CURB, h.lot.z1 - h.lot.z0));
         for (let k = 0; k < h.floors; k++) glass.setMatrixAt(f++, M4(h.x, GRASS + k * 3.1 + 1.75, h.z, 0, 0, 0, h.w * .86, 1.35, h.d + .12));
       });
-      for (const im of [body, glass, roof, ground]) { im.computeBoundingSphere(); im.castShadow = im === body; im.receiveShadow = true; root.add(im); }
+      grounds.forEach((g, i) => {
+        const top = CURB + (g.top || 0);
+        ground_.setMatrixAt(i, M4((g.x0 + g.x1) / 2, top / 2, (g.z0 + g.z1) / 2, 0, 0, 0, g.x1 - g.x0, top, g.z1 - g.z0)); ground_.setColorAt(i, c.set(g.color));
+      });
+      for (const im of [body, glass, roof, ground_]) { im.computeBoundingSphere(); im.castShadow = im === body; im.receiveShadow = true; root.add(im); }
     }
   }
 

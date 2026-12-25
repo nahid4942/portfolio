@@ -22,4 +22,10 @@ for (let i = 0; i < lots.length; i++) for (let j = i + 1; j < lots.length; j++) 
   const a = lots[i], b = lots[j];
   assert(!(a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0), 'lots overlap');
 }
+const back = [...M.infill(22, 20), ...M.infill(9, 8, 1.5)];
+assert(back.length > 100, 'infill: ' + back.length);
+for (const l of back) for (let x = l.x0; x <= l.x1; x += 2) for (let z = l.z0; z <= l.z1; z += 2) assert(M.roadAt(x, z) < 0 && !M.waterAt(x, z), 'infill on a road or water');
+const all = [...lots, ...back].sort((a, b) => a.x0 - b.x0);
+for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length && all[j].x0 < all[i].x1; j++) assert(!(all[i].z0 < all[j].z1 && all[i].z1 > all[j].z0), 'infill overlaps');
+console.log('infill:', back.length);
 console.log('map ok:', M.roads.length, 'roads,', lots.length, 'lots');
