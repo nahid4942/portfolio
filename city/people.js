@@ -2,7 +2,7 @@
    They walk and jog around the blocks, walk dogs, chat, check their phones, sit on benches and buy coffee.
    They jump out of the way of the car and shout at the driver. A car that hits one knocks them down. */
 import * as THREE from 'three';
-import { bake, rng } from './world.js';
+import { bake, rng, loopAt as loop } from './world.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import * as T from './textures.js';
 
@@ -96,15 +96,8 @@ export function animatePerson(g, phase, amp, extra = {}) {
 export function createPeople(scene, world, hooks = {}) {
   const r = rng(1234), pick = a => a[Math.floor(r() * a.length)];
   const people = [], dogs = [];
-  const HS = 20.2, SIDE = HS * 2, PER = SIDE * 4;
+  const PER = 160;   // random start offsets; loopAt wraps them onto each sidewalk loop
 
-  /* a point on a block's sidewalk loop, plus the walking direction there */
-  const loop = (b, s) => {
-    s = ((s % PER) + PER) % PER;
-    const k = Math.floor(s / SIDE), t = s - k * SIDE;
-    const pts = [[-HS, -HS, 1, 0], [HS, -HS, 0, 1], [HS, HS, -1, 0], [-HS, HS, 0, -1]][k];
-    return { x: b.x + pts[0] + pts[2] * t, z: b.z + pts[1] + pts[3] * t, dx: pts[2], dz: pts[3] };
-  };
   const looks = () => {
     const style = pick(HAIR_STYLES), old = r() < .1;
     return { shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKIN), hair: old ? '#c8c8c8' : pick(HAIR), style, skirt: style !== 'short' && r() < .45,
@@ -140,9 +133,7 @@ export function createPeople(scene, world, hooks = {}) {
     const blds = world.buildings.filter(x => !x.it.sector.service);
     const step = Math.max(1, blds.length / 22);
     for (let k = 0; k < blds.length; k += step) {
-      const bd = blds[Math.floor(k)], blk = world.blockAt(bd.doorPoint.x, bd.doorPoint.z);
-      if (!blk) continue;
-      const bb = blocks.find(q => q.x === blk.i * 58 && q.z === blk.j * 58); if (!bb) continue;
+      const bd = blds[Math.floor(k)], bb = blocks.reduce((a, q) => Math.hypot(q.x - bd.doorPoint.x, q.z - bd.doorPoint.z) < Math.hypot(a.x - bd.doorPoint.x, a.z - bd.doorPoint.z) ? q : a);
       let best = 0, bdist = 1e9; for (let s2 = 0; s2 < PER; s2 += .5) { const at = loop(bb, s2), d = Math.hypot(at.x - bd.doorPoint.x, at.z - bd.doorPoint.z); if (d < bdist) { bdist = d; best = s2; } }
       const at = loop(bb, best + (r() < .5 ? 5 : -5)), h1 = Math.atan2(-at.dx, -at.dz);
       const look = { shirt: bd.it.sector.color, pants: pick(['#1f2329', '#2b2f36', '#1e3a5f']) };
@@ -157,7 +148,7 @@ export function createPeople(scene, world, hooks = {}) {
     return { x: bn.x + Math.cos(bn.ry) * off - fx * .05, z: bn.z - Math.sin(bn.ry) * off - fz * .05, h: bn.ry + (bn.chair ? 0 : Math.PI), seat: bn.y, ...o };
   };
   for (const bn of world.benches) {
-    if (bn.chair || bn.mountain || r() > .75) continue;
+    if (bn.chair || r() > .75) continue;
     const n = 1 + (r() < .45 ? 1 : 0);
     for (let k = 0; k < n; k++) person({ kind: 'sit', ...sitAt(bn, n === 1 ? (r() - .5) * .8 : (k ? .55 : -.55)) });
   }

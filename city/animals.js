@@ -1,7 +1,7 @@
 /* Street cats and dogs. They wander the sidewalks, sit and groom, nap on benches, run from fast cars
    and like being petted (E on foot). Drawn with a few instanced meshes; makeCat() builds a single cat. */
 import * as THREE from 'three';
-import { rng } from './world.js';
+import { rng, loopAt as loop } from './world.js';
 import * as T from './textures.js';
 
 const CAT_COLORS = ['#e08a3c', '#2a2a2a', '#efeae2', '#8a8f96', '#9a6b43', '#d9a066', '#5b5f66'];
@@ -32,16 +32,10 @@ export function makeCat(color = '#e08a3c', stripe = '#b8621f') {
 
 export function createAnimals(scene, world, hooks = {}) {
   const r = rng(77), pick = a => a[Math.floor(r() * a.length)];
-  const HS = 20.2, SIDE = HS * 2, PER = SIDE * 4, CURB = .18;
-  const loop = (b, s) => {
-    s = ((s % PER) + PER) % PER;
-    const k = Math.floor(s / SIDE), t = s - k * SIDE;
-    const pts = [[-HS, -HS, 1, 0], [HS, -HS, 0, 1], [HS, HS, -1, 0], [-HS, HS, 0, -1]][k];
-    return { x: b.x + pts[0] + pts[2] * t, z: b.z + pts[1] + pts[3] * t, dx: pts[2], dz: pts[3] };
-  };
+  const PER = 160, CURB = .18;
   const blocks = world.blocks, list = [];
   const nCats = Math.min(18, Math.round(blocks.length * .8) + 4), nDogs = Math.min(12, Math.round(blocks.length * .55) + 3);
-  const benches = world.benches.filter(bn => !bn.chair && !bn.mountain && bn.y < 1);
+  const benches = world.benches.filter(bn => !bn.chair && bn.y < 1);
   for (let k = 0; k < nCats; k++) {
     const onBench = k < 3 && benches[k * 3];
     list.push({ cat: true, color: k === 0 ? '#e08a3c' : pick(CAT_COLORS), size: .9 + r() * .25, b: blocks[(k * 5) % blocks.length], s: r() * PER, dir: r() < .5 ? 1 : -1,
