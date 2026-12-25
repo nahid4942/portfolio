@@ -134,7 +134,7 @@ export function createPlaces(scene, world) {
   /* a garage on the inner side of a building: the door rolls up when a car comes near */
   const garages = [], doors = [];
   function garage(k, lot, name, hx, z1, wall, trim) {
-    const sg = lot.b > 0 ? 1 : -1, a = Math.sign(lot.ox - Math.round(lot.ox / 58) * 58), s = a ? -a * sg : 1;   // towards the block's middle
+    const sg = lot.b > 0 ? 1 : -1, a = lot.a, s = a ? -a * sg : 1;   // towards the block's middle
     const w = a ? Math.min(3, 10.95 - hx) : 3, mid = s * (hx + w / 2), D = 7, H = 3;
     const obox = (x0, z0, x1, z3) => { const p = k.W(x0, z0), q = k.W(x1, z3); return world.obstacles.box(Math.min(p.x, q.x), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.z, q.z)); };
     k.add(col('#9a9c9f'), box(w, .04, D + 8), mid, GRASS + .03, z1 - D / 2 + 4);
@@ -404,17 +404,16 @@ export function createPlaces(scene, world) {
   }
 
   /* ---------- reserved agent blocks ---------- */
-  function plot({ cx, cz, n }) {
-    const y = GRASS;
-    S.add(col('#b9a17c'), box(34, .05, 34), M4(cx, y + .02, cz));
-    for (let t = -17; t <= 17; t += 2) for (const [x, z] of [[t, -17], [t, 17], [-17, t], [17, t]]) { if (z === 17 && Math.abs(x) < 4) continue; S.add(col('#f4a12c'), box(.14, 1, .14), M4(cx + x, y + .5, cz + z)); }
-    for (const [x, z, w, d] of [[0, -17, 34, .08], [-17, 0, .08, 34], [17, 0, .08, 34], [-10.5, 17, 13, .08], [10.5, 17, 13, .08]]) S.add(white, box(w, .12, d), M4(cx + x, y + .85, cz + z));
-    S.add(col('#f4c430'), box(.6, 14, .6), M4(cx - 8, y + 7, cz - 6)); S.add(col('#f4c430'), box(13, .5, .5), M4(cx - 3, y + 14, cz - 6)); S.add(dark, box(.06, 5, .06), M4(cx + 2.5, y + 11.4, cz - 6));
-    for (let i = 0; i < 6; i++) S.add(col(i % 2 ? '#c2603a' : '#9aa1a9'), box(3, 1.2, 2), M4(cx + 4 + (i % 3) * 3.4, y + .6, cz + 2 + Math.floor(i / 3) * 3));
-    const g = new THREE.Group(); g.position.set(cx, 0, cz + 14); root.add(g);
-    for (const s of [-1, 1]) S.add(dark, box(.2, 3, .2), M4(cx + s * 3, y + 1.5, cz + 13.9));
-    sign(g, `AGENT BLOCK ${n} · SOON`, '#4f46e5', 8, 0, y + 3.4, .05);
-    world.obstacles.box(cx - 8.4, cz - 6.4, cx - 7.6, cz - 5.6);
+  function plot({ lot, n }) {
+    const y = GRASS, cx = lot.ox, cz = lot.oz - lot.b * 4, k = kit(lot);
+    k.add(col('#b9a17c'), box(18, .05, 18), 0, y + .02, -4);
+    for (let t = -9; t <= 9; t += 2) for (const [x, z] of [[t, -9], [t, 9], [-9, t], [9, t]]) { if (z === 9 && Math.abs(x) < 3) continue; k.add(col('#f4a12c'), box(.14, 1, .14), x, y + .5, -4 + z); }
+    for (const [x, z, w, d] of [[0, -9, 18, .08], [-9, 0, .08, 18], [9, 0, .08, 18], [-6, 9, 6, .08], [6, 9, 6, .08]]) k.add(white, box(w, .12, d), x, y + .85, -4 + z);
+    k.add(col('#f4c430'), box(.6, 14, .6), -5, y + 7, -8); k.add(col('#f4c430'), box(10, .5, .5), -1, y + 14, -8); k.add(dark, box(.06, 5, .06), 3, y + 11.4, -8);
+    for (let i = 0; i < 6; i++) k.add(col(i % 2 ? '#c2603a' : '#9aa1a9'), box(2.4, 1.2, 1.6), -2 + (i % 3) * 3, y + .6, -5 + Math.floor(i / 3) * 3);
+    for (const s of [-1, 1]) k.add(dark, box(.2, 3, .2), s * 3, y + 1.5, 4.9);
+    sign(k.grp, `AGENT BLOCK ${n} · SOON`, '#4f46e5', 8, 0, y + 3.4, 5);
+    world.obstacles.box(cx - 8, cz - 8, cx - 4, cz - 4);
   }
 
   for (const p of world.places) p.kind === 'plot' ? plot(p) : LANDMARK[p.kind] ? landmark(p.kind, p.lot) : walkIn(p.kind, p.lot, p.title);

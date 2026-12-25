@@ -19,6 +19,10 @@ export function createFarms(scene, world) {
   const prism = (w, h, d) => { const g = cyl(1, 1, d, 3); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI); g.scale(w / 1.732, h / 1.5, 1); g.translate(0, h / 3, 0); return g; };   // gable, base at y 0
 
   S.add(dirt, box(A.x1 - A.x0, .06, 6), M4((A.x0 + A.x1) / 2, .03, LZ));
+  // the farm road: from the city's southern edge over the railway to the lane
+  const RX = (A.x0 + A.x1) / 2, RZ0 = world.bounds.z1 - 6;
+  S.add(dirt, box(6, .05, LZ - RZ0), M4(RX, .025, (LZ + RZ0) / 2));
+  const onFarmRoad = (x, z, p) => (Math.abs(x - RX) < 3 + p && z > RZ0 - p && z < LZ + 3) || (x > A.x0 - p && x < A.x1 + p && Math.abs(z - LZ) < 3 + p);
   const fields = [], pastures = [], plants = CROPS.map(() => []);
   const fence = (x0, z0, x1, z1) => {
     for (const [ax, az, bx, bz] of [[x0, z0, x1, z0], [x1, z0, x1, z1], [x1, z1, x0, z1], [x0, z1, x0, z0]]) {
@@ -125,9 +129,12 @@ export function createFarms(scene, world) {
 
   return {
     update, area: A,
+    drive: (x, z) => onFarmRoad(x, z, 0),
+    walk: (x, z) => onFarmRoad(x, z, 1) || (x > A.x0 && x < A.x1 && z > A.z0 && z < A.z1),
+    road: { x: RX - 14, z: LZ, h: -Math.PI / 2 },
     drawMap(g, X0, Z0, Sc) {
       const R = (x0, z0, x1, z1, c) => { g.fillStyle = c; g.fillRect((x0 - X0) * Sc, (z0 - Z0) * Sc, (x1 - x0) * Sc, (z1 - z0) * Sc); };
-      R(A.x0, LZ - 3, A.x1, LZ + 3, '#a8875e');
+      R(A.x0, LZ - 3, A.x1, LZ + 3, '#a8875e'); R(RX - 3, RZ0, RX + 3, LZ, '#a8875e');
       for (const f of fields) R(f.x0, f.z0, f.x1, f.z1, CROPS[f.c].plant);
       for (const p of pastures) R(p.x0 - 2, p.z0 - 2, p.x1 + 2, p.z1 + 2, '#9fd36a');
       for (let i = 0; i < N; i++) R(A.x0 + i * FW + 20, LZ + 3, A.x0 + i * FW + 31, LZ + 18, '#b8322a');

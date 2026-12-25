@@ -2,7 +2,7 @@
    the building they ask for. Fare depends on distance, with a tip for a quick, smooth ride. */
 import * as THREE from 'three';
 import { makePerson, animatePerson } from './people.js';
-import { rng, P } from './world.js';
+import { rng, loopAt } from './world.js';
 
 export function createTaxi(scene, world, hooks) {
   const r = rng(Date.now() & 0xffff);
@@ -13,24 +13,24 @@ export function createTaxi(scene, world, hooks) {
   const destinations = () => [
     ...world.buildings.map(b => ({ name: b.it.title, where: b.it.sector.name, x: b.doorPoint.x, z: b.doorPoint.z })),
     ...world.services.map(s => ({ name: s.label, where: 'Service Center', x: s.road.x, z: s.road.z })),
-    ...world.spaces.filter(s => s.view || s.lake).slice(0, 1).concat(world.spaces.filter(s => s.lake).slice(0, 1)).map(s => ({ name: s.view ? 'the Summit Viewpoint' : 'the Lakeside', where: 'the countryside east of town', x: s.x, z: s.z }))
+    { name: 'the Lakeside', where: 'Uttara Lake', x: world.lakeside.x, z: world.lakeside.z }
   ];
-  // a spot on a sidewalk edge, next to the road
+  // a spot on a sidewalk, next to the road
   function curbSpot(nearX, nearZ) {
-    for (let k = 0; k < 40; k++) {
-      const bl = world.blocks[Math.floor(r() * world.blocks.length)], side = Math.floor(r() * 4), t = (r() - .5) * 30;
-      const [nx, nz] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side];
-      const x = bl.x + nx * 21.2 + (nz ? t : 0) * 1, z = bl.z + nz * 21.2 + (nx ? t : 0);
-      const d = Math.hypot(x - nearX, z - nearZ);
-      if (d > 70 && d < 320) return { x, z, h: Math.atan2(-nx, -nz) * 1 + 0, nx, nz };
+    let pick = world.blocks[0];
+    for (let k = 0; k < 60; k++) {
+      const bl = world.blocks[Math.floor(r() * world.blocks.length)], d = Math.hypot(bl.x - nearX, bl.z - nearZ);
+      pick = bl;
+      if (d > 70 && d < 320) break;
     }
-    const bl = world.blocks[0]; return { x: bl.x, z: bl.z - 21.2, h: 0, nx: 0, nz: -1 };
+    const p = loopAt(pick, pick.per / 2 + r() * (pick.per / 2 - 2));   // the side of the loop nearest the road
+    return { x: pick.x + (r() - .5) * 8, z: pick.z + pick.road * .6, h: 0, nx: 0, nz: pick.road, p };
   }
   function newJob(car) {
     const spot = curbSpot(car.x, car.z), look = { shirt: ['#e8483b', '#2f6fd6', '#8b5cf6', '#0ea5a4', '#f08a24'][Math.floor(r() * 5)], pants: '#2b2f36', skin: ['#f1c7a6', '#c68863', '#7a4b2c'][Math.floor(r() * 3)], hair: '#2a1b12', long: r() < .5 };
     if (rider) scene.remove(rider);
     rider = makePerson(look); rider.position.set(spot.x, .18, spot.z); rider.rotation.y = Math.atan2(spot.nx, spot.nz) + Math.PI; scene.add(rider);
-    const opts = destinations().filter(d => Math.hypot(d.x - spot.x, d.z - spot.z) > 90);
+    const far = destinations().filter(d => Math.hypot(d.x - spot.x, d.z - spot.z) > 90), near = far.filter(d => Math.hypot(d.x - spot.x, d.z - spot.z) < 700), opts = near.length ? near : far;
     const dest = opts.length ? opts[Math.floor(r() * opts.length)] : destinations()[0];
     job = { st: 'pickup', spot, dest, t: 0, hits: 0 };
     pickBeam.position.set(spot.x, 20, spot.z); pickBeam.visible = true; dropBeam.visible = false;
