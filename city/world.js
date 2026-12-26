@@ -2,6 +2,7 @@
    Static geometry is merged per material and map cell, so what is behind the camera is not drawn. */
 import { townhouses } from './homes.js';
 import { buildMap, LOT_F, LOT_B } from './map.js';
+import { apartment, FLOOR } from './blocks.js';
 import { streetLife, pocket, bench, SHOPS } from './street.js';
 import { MAP } from './uttara.js';
 import * as THREE from 'three';
@@ -471,7 +472,7 @@ export function buildWorld(scene, sectors, opts = {}) {
     const PASTEL = ['#e8d5b7', '#d9a58b', '#c9d6c3', '#e6e2da', '#b9c7d9', '#e3b7a0', '#d8cbb0', '#c7b9d1', '#f0d9a0', '#cfd8dc'];
     const cellAt = (x, z) => { const k = Math.floor(x / 320) + ',' + Math.floor(z / 320); if (!cells.has(k)) cells.set(k, { houses: [], grounds: [], bits: [] }); return cells.get(k); };
     const pastel = () => PASTEL[Math.floor(pr() * PASTEL.length)];
-    const house = (x, z, w, d, floors, color) => { cellAt(x, z).houses.push({ x, z, w, d, floors, color }); obstacles.box(x - w / 2 - .2, z - d / 2 - .2, x + w / 2 + .2, z + d / 2 + .2); };
+    const house = (x, z, w, d, floors, color, face = 1) => { cellAt(x, z).houses.push({ x, z, w, d, floors, color, face, style: Math.floor(pr() * 3) }); obstacles.box(x - w / 2 - .2, z - d / 2 - .2, x + w / 2 + .2, z + d / 2 + .2); };
     const ground = (l, color) => cellAt(l.ox, l.oz).grounds.push({ ...l, color });
     // one atlas holds every shop name, so all the shop signs of a cell are a single mesh
     const atlas = T.canvas(256, 40 * SHOPS.length), ag = atlas.getContext('2d');
@@ -490,7 +491,7 @@ export function buildWorld(scene, sectors, opts = {}) {
 
     for (const l of map.fill(11, 9999, rng(4242))) {
       const lot = lotOf(l), w = 14 + pr() * 5, d = 10 + pr() * 3;
-      house(lot.ox, lot.oz - lot.b * (d / 2 + 1), w, d, 3 + Math.floor(pr() * 4), pastel());
+      house(lot.ox, lot.oz - lot.b * (d / 2 + 1), w, d, 3 + Math.floor(pr() * 4), pastel(), lot.b);
       ground(lot, '#d8d8d3');
       if (pr() < .7) lotTrees(lot, pr, 1);
       streetLife(kitFor(lot), sr);
@@ -499,7 +500,7 @@ export function buildWorld(scene, sectors, opts = {}) {
     for (const l of map.infill(22, 20)) {
       slab(l); ground(l, '#cfc9bb');
       const floors = 6 + Math.floor(pr() * 4), color = pastel();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) house(l.ox + sx * 13.5, l.oz + sz * 12, 13, 11, floors, color);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) house(l.ox + sx * 13.5, l.oz + sz * 12, 13, 11, floors, color, sz);
       cellAt(l.ox, l.oz).grounds.push({ x0: l.ox - 5, x1: l.ox + 5, z0: l.z0 + 3, z1: l.z1 - 3, color: '#79c043', top: .03 });
       for (const dz of [-9, 0, 9]) T_.push([l.ox, l.oz + dz, .8 + pr() * .4]);
       const k = kitFor({ ...l, b: 1 });
@@ -527,25 +528,31 @@ export function buildWorld(scene, sectors, opts = {}) {
         else if (sr() < .7) T_.push([x, z, .55 + sr() * .35]);
       }
     }
-    const unit = box(1, 1, 1), mats = [std('flatW', { color: '#ffffff' }), glassMat, col('#5b6168'), std('flatW', { color: '#ffffff' })], m = new THREE.Matrix4(), c = new THREE.Color();
+    // three kinds of apartment front, lit at night with the other facades
+    const fronts = [0, 1, 2].map(i => { const [map_, glow] = T.flats(i); return mFacade['flats' + i] = std('f_flats' + i, { map: map_, roughness: .7, emissive: '#ffffff', emissiveMap: glow, emissiveIntensity: 0 }); });
+    const unit = box(1, 1, 1), flat = std('flatW', { color: '#ffffff' }), deck = col('#77736c'), ar = rng(515), m = new THREE.Matrix4(), c = new THREE.Color();
     for (const { houses, grounds, bits } of cells.values()) {
-      const stuff = new THREE.InstancedMesh(unit, mats[0], bits.length);
-      bits.forEach(([x, y, z, w, h, d, color], i) => { stuff.setMatrixAt(i, M4(x, y, z, 0, 0, 0, w, h, d)); stuff.setColorAt(i, c.set(color)); });
-      if (bits.length) { stuff.computeBoundingSphere(); stuff.receiveShadow = true; root.add(stuff); detail.push(stuff); }
-      const floors = houses.reduce((n, h) => n + h.floors, 0);
-      const [body, glass, roof, ground_] = [houses.length, floors, houses.length, grounds.length].map((n, i) => new THREE.InstancedMesh(unit, mats[i], n));
-      let f = 0;
+      const walls = [];   // the apartments' always-visible boxes; their trimmings join the near-only `bits`
+      for (const h of houses) apartment(h, ar, (x, y, z, w, ht, d, color) => walls.push([x, GRASS + y, z, w, ht, d, color]), (x, y, z, w, ht, d, color) => bits.push([x, GRASS + y, z, w, ht, d, color]));
+      const boxes = list => { const im = new THREE.InstancedMesh(unit, flat, list.length); list.forEach(([x, y, z, w, h, d, color], i) => { im.setMatrixAt(i, M4(x, y, z, 0, 0, 0, w, h, d)); im.setColorAt(i, c.set(color)); }); return im; };
+      const near = boxes(bits), body = boxes(walls), roof = new THREE.InstancedMesh(unit, deck, houses.length), ground_ = new THREE.InstancedMesh(unit, flat, grounds.length);
+      const storeys = fronts.map((mat, k) => new THREE.InstancedMesh(unit, mat, houses.reduce((n, h) => n + (h.style === k ? h.floors - 1 : 0), 0))), used = [0, 0, 0];
       houses.forEach((h, i) => {
-        const H = h.floors * 3.1;
-        body.setMatrixAt(i, M4(h.x, GRASS + H / 2, h.z, 0, 0, 0, h.w, H, h.d)); body.setColorAt(i, c.set(h.color));
-        roof.setMatrixAt(i, M4(h.x, GRASS + H + .25, h.z, 0, 0, 0, h.w + .5, .5, h.d + .5));
-        for (let k = 0; k < h.floors; k++) glass.setMatrixAt(f++, M4(h.x, GRASS + k * 3.1 + 1.75, h.z, 0, 0, 0, h.w * .86, 1.35, h.d + .12));
+        roof.setMatrixAt(i, M4(h.x, GRASS + h.floors * FLOOR + .2, h.z, 0, 0, 0, h.w + .5, .4, h.d + .5));
+        const im = storeys[h.style];
+        for (let k = 1; k < h.floors; k++) {   // every other floor is turned round, so lit windows do not line up
+          im.setMatrixAt(used[h.style], M4(h.x, GRASS + (k + .5) * FLOOR, h.z, k % 2 * Math.PI, 0, 0, h.w, FLOOR, h.d)); im.setColorAt(used[h.style]++, c.set(h.color));
+        }
       });
       grounds.forEach((g, i) => {
         const top = CURB + (g.top || 0);
         ground_.setMatrixAt(i, M4((g.x0 + g.x1) / 2, top / 2, (g.z0 + g.z1) / 2, 0, 0, 0, g.x1 - g.x0, top, g.z1 - g.z0)); ground_.setColorAt(i, c.set(g.color));
       });
-      for (const im of [body, glass, roof, ground_]) { im.computeBoundingSphere(); im.castShadow = im === body; im.receiveShadow = true; root.add(im); }
+      for (const im of [near, body, roof, ground_, ...storeys]) {
+        if (!im.count) continue;
+        im.computeBoundingSphere(); im.castShadow = im === body || storeys.includes(im); im.receiveShadow = true; root.add(im);
+      }
+      if (near.count) detail.push(near);
     }
   }
 
