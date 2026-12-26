@@ -117,6 +117,25 @@ export function createPeople(scene, world, hooks = {}) {
     const p = person({ kind, b: blocks[k % blocks.length], s: r() * PER, dir: r() < .5 ? 1 : -1, speed: kind === 'jog' ? 3 + r() * .8 : 1.05 + r() * .45, pause: 0, nextPause: 6 + r() * 20 });
     if (kind === 'dog') { p.dog = { color: pick(DOGS), size: .7 + r() * .5 }; dogs.push(p); }
   }
+  // more walkers on the pavements of whichever streets are around the player
+  const strolls = [];   // points every 14 m along both pavements of each road: { b: loop, s, x, z }
+  for (const road of world.map.roads) {
+    if (road.c === 0) continue;
+    const side = o => road.pts.map(([x, z], k) => {
+      const [ax, az] = road.pts[Math.max(0, k - 1)], [bx, bz] = road.pts[Math.min(road.pts.length - 1, k + 1)], l = Math.hypot(bx - ax, bz - az) || 1;
+      return [x - (bz - az) / l * o, z + (bx - ax) / l * o];
+    });
+    const pts = [...side(road.hw + .8), ...side(-road.hw - .8).reverse()];
+    const b = { pts, per: pts.reduce((n, p, k) => n + Math.hypot(pts[(k + 1) % pts.length][0] - p[0], pts[(k + 1) % pts.length][1] - p[1]), 0) };
+    if (b.per > 50) for (let s = r() * 14; s < b.per; s += 14) { const at = loop(b, s); strolls.push({ b, s, x: at.x, z: at.z }); }
+  }
+  const strollers = [];
+  for (let k = 0; k < 170; k++) { const q = pick(strolls); strollers.push(person({ kind: 'walk', street: true, y: 0, b: q.b, s: q.s, x: q.x, z: q.z, dir: r() < .5 ? 1 : -1, speed: 1 + r() * .5, pause: 0, nextPause: 6 + r() * 20 })); }
+  let near = [], nearAt = { x: 1e9, z: 1e9 };
+  function followPlayer(at) {
+    if (Math.hypot(at.x - nearAt.x, at.z - nearAt.z) > 30) { nearAt = { x: at.x, z: at.z }; near = strolls.filter(q => Math.hypot(q.x - at.x, q.z - at.z) < 110); }
+    if (near.length) for (const p of strollers) if (Math.hypot(p.x - at.x, p.z - at.z) > 150) { const q = pick(near); Object.assign(p, { b: q.b, s: q.s + r() * 10, x: q.x, z: q.z }); }
+  }
   // chatting pairs and people on their phones
   for (const b of blocks) {
     if (r() < .55) {
@@ -242,6 +261,7 @@ export function createPeople(scene, world, hooks = {}) {
   }
 
   function update(dt, car, walker) {
+    followPlayer(walker && walker.active ? walker : car);
     const fast = Math.abs(car.v) > 1;
     const fx = -Math.sin(car.h), fz = -Math.cos(car.h), half = (car.len || 4.4) / 2 + .2;
     people.forEach((p, i) => {
@@ -321,7 +341,7 @@ export function createPeople(scene, world, hooks = {}) {
       const jy = p.jump > 0 ? Math.sin((.45 - p.jump) / .45 * Math.PI) * .45 : 0; if (p.jump > 0) p.jump -= dt;
       const back = Math.min(1, dt * .8); p.ox -= p.ox * back; p.oz -= p.oz * back;
 
-      const by = hidden ? -50 : (sit ? p.seat - .72 : CURB) + bob + jy;
+      const by = hidden ? -50 : (sit ? p.seat - .72 : p.street ? .03 : CURB) + bob + jy;
       B.makeRotationY(p.h).setPosition(p.x + p.ox, by, p.z + p.oz); if (p.kid) B.scale(sc.setScalar(.62));
       pose(p, i, legL, legR, armL, armR, headRx, kneeL, kneeR);
       // coffee cup in the right hand (follows the arm swing)

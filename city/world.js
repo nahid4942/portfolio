@@ -443,23 +443,29 @@ export function buildWorld(scene, sectors, opts = {}) {
   // Arshee's house gets its spot first, near the middle of town (arshee.js builds on it)
   const arsheeLot = lotOf(map.claim(11, -190, 60)); dress(arsheeLot);
   const owned = [];
+  // every portfolio and agent building (and the café their reports go to) packs into Sector 7; the rest keep their own sectors
+  const S7 = AREAS.find(a => a[0] === '7');
   sectors.forEach((sec, k) => {
-    const [no, ax, az] = AREAS[k % AREAS.length], x = ax, z = az + (k >= AREAS.length ? 180 : 0), pick = rng(hash('uttara-' + sec.id)), mine = [];
+    const own = !(sec.service || sec.id === 'town' || sec.id === 'homes');
+    const [no, ax, az] = own ? S7 : AREAS[k % AREAS.length], x = ax, z = az + (!own && k >= AREAS.length ? 180 : 0), pick = rng(hash('uttara-' + sec.id)), mine = [];
     sec.area = `Sector ${no}`; sec.name = `${sec.area} · ${sec.name}`;
-    for (const it of sec.items) {   // scattered around the sector's own streets
-      const lot = lotOf(map.claim(it.hall ? 20 : 11, x + (pick() - .5) * 220, z + (pick() - .5) * 220, mine, 55));
+    for (const it of sec.items) {   // Sector 7 takes the nearest free lot; other buildings scatter around their sector's streets
+      const hx = it.hall ? 20 : 11, packed = own || it.service === 'workspace';
+      const lot = lotOf(packed ? map.claim(hx, S7[1], S7[2]) : map.claim(hx, x + (pick() - .5) * 220, z + (pick() - .5) * 220, mine, 55));
       mine.push(lot); dress(lot); fill(it, lot, sec);
     }
-    if (sec.reserve) for (let n = 3; n <= 6; n++) { const lot = lotOf(map.claim(11, x, z, mine, 40)); mine.push(lot); dress(lot); places.push({ kind: 'plot', lot, n }); }
+    if (sec.reserve) for (let n = 3; n <= 6; n++) { const lot = lotOf(map.claim(11, x, z)); mine.push(lot); dress(lot); places.push({ kind: 'plot', lot, n }); }
     owned.push(mine);
-    districts.push({ sector: sec, x, z });
+    const mid = k_ => mine.reduce((n, l) => n + l[k_], 0) / mine.length;   // so the HUD names whichever cluster you are in
+    const cx = own ? mid('ox') : x, cz = own ? mid('oz') : z;
+    districts.push({ sector: sec, x: cx, z: cz });
     // district pylon at the first lot's corner
     const first = mine[0], p = toWorld(first, -first.hx + .9, 7.6);
     const py = new THREE.Mesh(box(1.5, 12, 1.5), std('py' + sec.id, { map: T.pylonTex(sec.name, sec.color) }));
     py.position.set(p.x, 6 + CURB, p.z); py.castShadow = true; root.add(py);
     S.add(darkGrey, box(1.8, .4, 1.8), M4(p.x, CURB + .2, p.z));
     obstacles.box(p.x - .8, p.z - .8, p.x + .8, p.z + .8);
-    const lab = T.labelSprite(sec.name, sec.color); lab.position.set(x, 70, z);
+    const lab = T.labelSprite(sec.name, sec.color); lab.position.set(cx, 70, cz);
     lab.visible = false; lab.userData.overview = true; root.add(lab); districts[k].label = lab;
   });
   // two more fuel stations out at the ends of town

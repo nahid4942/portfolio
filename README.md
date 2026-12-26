@@ -28,7 +28,7 @@ Press `J` (or 📋) to give any office a task. Its agents leave their break, wor
 
 The game opens in a diorama view, a compact isometric look at the city; `C` switches to the driver and chase views.
 
-The map is Uttara, Dhaka at real size (about 2.4 × 1.7 km): its streets and water come from `city/uttara.js`, generated from OpenStreetMap data through Overture Maps (© OpenStreetMap contributors, ODbL). `city/map.js` turns it into road lookups and free building lots along the streets (`node city/map.test.mjs`). Each portfolio district is a sector with its buildings scattered along its streets; ordinary apartment blocks fill the rest, with rows of shops, markets, pocket parks, benches and trees in front of them (`city/street.js`).
+The map is Uttara, Dhaka at real size (about 2.4 × 1.7 km): its streets and water come from `city/uttara.js`, generated from OpenStreetMap data through Overture Maps (© OpenStreetMap contributors, ODbL). `city/map.js` turns it into road lookups and free building lots along the streets (`node city/map.test.mjs`). Each portfolio district is a sector with its buildings scattered along its streets; ordinary apartment blocks fill the rest (every portfolio and agent building stands together in Sector 7), with rows of shops, markets, pocket parks, benches and trees in front of them (`city/street.js`).
 
 For directions, open the map (`M`), pick **From** and **To** and follow the blue line, the arrows on the road and the turn hints.
 
