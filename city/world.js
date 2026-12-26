@@ -40,6 +40,7 @@ export const std = (key, o) => MAT[key] || (MAT[key] = new THREE.MeshStandardMat
 export const col = (hex, extra = {}) => std('c' + hex + JSON.stringify(extra), { color: hex, ...extra });
 
 /* Merges many geometries per material into one mesh each. */
+const MATTE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: 0 });
 export class Batch {
   constructor() { this.m = new Map(); }
   add(mat, geo, matrix) {
@@ -55,6 +56,19 @@ export class Batch {
     obj.traverse(o => { if (o.isMesh && o.visible) this.add(o.material, o.geometry, matrix.clone().multiply(o.matrixWorld)); });
   }
   build(parent, cast = true) {
+    // every plain matte colour shares one vertex-coloured material, so a cell draws them in one go
+    const matte = [];
+    for (const [mat, list] of this.m) {
+      if (!plain(mat) || mat.roughness < .7 || mat.metalness || mat.flatShading || mat.polygonOffset || mat.side !== THREE.FrontSide || !mat.visible) continue;
+      const { r, g, b } = mat.color, rgb = [r, g, b].map(v => Math.round(v * 65535));
+      for (const geo of list) {
+        const c = new Uint16Array(geo.attributes.position.count * 3);
+        for (let i = 0; i < c.length; i += 3) c.set(rgb, i);
+        matte.push(geo.setAttribute('color', new THREE.BufferAttribute(c, 3, true)));
+      }
+      this.m.delete(mat);
+    }
+    if (matte.length) this.m.set(MATTE, matte);
     for (const [mat, list] of this.m) {
       const cells = new Map();
       for (const g of list) {
