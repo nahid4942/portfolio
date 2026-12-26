@@ -39,6 +39,33 @@ export function facade(kind) {
   const t = tex(c, true); return t;
 }
 
+/* one floor of an apartment front, three bays wide: [colour map, night glow]. The wall is white so instances can tint it. */
+export function flats(style) {
+  const c = canvas(256, 128), g = c.getContext('2d'), e = canvas(256, 128), eg = e.getContext('2d');
+  g.fillStyle = '#f7f5f0'; g.fillRect(0, 0, 256, 128);
+  eg.fillStyle = '#000'; eg.fillRect(0, 0, 256, 128);
+  g.fillStyle = 'rgba(0,0,0,.05)'; for (let y = 8; y < 120; y += 14) g.fillRect(0, y, 256, 2);   // render courses
+  g.fillStyle = '#d8d4cc'; g.fillRect(0, 116, 256, 12); g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 114, 256, 2);   // floor slab and its shadow
+  const pane = (x, y, w, h, lit) => {
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x - 3, y - 2, w + 9, h + 9);
+    g.fillStyle = '#ffffff'; g.fillRect(x - 4, y - 4, w + 8, h + 8);
+    const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, '#6f93b8'); gr.addColorStop(1, '#22364e');
+    g.fillStyle = gr; g.fillRect(x, y, w, h);
+    g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.moveTo(x, y + h * .7); g.lineTo(x + w * .6, y); g.lineTo(x + w * .85, y); g.lineTo(x, y + h); g.fill();
+    g.fillStyle = '#eef0f2'; g.fillRect(x + w / 2 - 1.5, y, 3, h); g.fillRect(x, y + h * .28, w, 2);
+    g.fillStyle = '#b9b4aa'; g.fillRect(x - 7, y + h + 4, w + 14, 5);   // sill
+    if (lit) { eg.fillStyle = lit; eg.fillRect(x, y, w, h); }
+  };
+  for (let i = 0; i < 3; i++) {
+    const x = i * 85.3, lit = (i + style) % 3 === 0 ? '#ffd38a' : (i + style) % 3 === 1 && style ? '#cfe2ff' : null;
+    if (style === 0) pane(x + 20, 30, 46, 62, lit);
+    else if (style === 1) pane(x + 9, 26, 68, 72, lit);
+    else { pane(x + 13, 22, 24, 78, lit); pane(x + 49, 22, 24, 78, i === 1 ? '#ffd38a' : null); }
+    if (style === 0 && i !== 1) { g.fillStyle = '#c9ced3'; g.fillRect(x + 30, 100, 24, 12); g.fillStyle = '#7d848c'; for (let k = 0; k < 4; k++) g.fillRect(x + 33 + k * 5, 102, 2, 8); }   // air conditioner
+  }
+  return [tex(c), tex(e)];
+}
+
 export function garageTex() {
   const c = canvas(128, 128), g = c.getContext('2d');
   g.fillStyle = '#eceef0'; g.fillRect(0, 0, 128, 128);
