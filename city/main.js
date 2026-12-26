@@ -1098,6 +1098,7 @@ function loop(now) {
   if (!walker.room) updateBuildings(dt);
   if (running) { updateServices(dt); updateChase(dt); taxi.update(dt, car, walker.active); }
   farms.update(dt);
+  if (frameNo % 20 === 1) for (const m of world.detail) m.visible = m.boundingSphere.center.distanceTo(camera.position) - m.boundingSphere.radius < 250;   // street furniture: near only
   if (!walker.room) {
     const evs = animals.update(dt, car, walker.active && !walker.train ? walker : null);
     for (const e of evs) sfxAt(e.type === 'bark' ? v => audio.fx.bark(v) : v => audio.fx.meow(v), e.d, 25, .3);
