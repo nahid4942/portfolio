@@ -6,7 +6,7 @@
  *    Select setPassword, click Run, accept permissions. Afterwards delete the password text. Only a hash is stored.
  * 3. Select authorize, click Run (grants Sheets + Drive access).
  * 4. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Copy the /exec URL and paste it as
- *    APPS_URL in: blog.html, blog-admin.html and data.js (the portfolio files use data.js).
+ *    APPS_URL in: blog.html, blog-admin.html, api/blog.mjs and data.js (the portfolio files use data.js).
  * After editing this script later: Deploy > Manage deployments > Edit > New version.
  *
  * Sheets used: "posts" (blog), "settings" (blog settings JSON), "portfolio" (portfolio JSON, split in chunks).
