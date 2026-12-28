@@ -904,7 +904,7 @@ function drawMap(cv, follow) {
     g.textAlign = 'center';
     const label = (text, x, z, size, fill) => { g.font = `800 ${size / k}px ${T.FONT}`; g.lineWidth = 3 / k; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(text, x, z); g.fillStyle = fill; g.fillText(text, x, z); };
     for (const r of world.roads) { g.save(); g.translate(r.x, r.z); const a = Math.PI / 2 - r.ry; g.rotate(Math.cos(a) < 0 ? a + Math.PI : a); label(r.name, 0, 0, 7, '#fde68a'); g.restore(); }
-    for (const d of world.districts) label(d.sector.area, d.x, d.z, 10, '#fff');
+    for (const [i, d] of world.districts.entries()) if (world.districts.findIndex(o => o.sector.area === d.sector.area) === i) label(d.sector.area, d.x, d.z, 10, '#fff');
   }
   if (route) {
     const path = (color, w) => { g.strokeStyle = color; g.lineWidth = w / k; g.beginPath(); route.path.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](x, z)); g.stroke(); };
@@ -1098,6 +1098,7 @@ function loop(now) {
   if (!walker.room) updateBuildings(dt);
   if (running) { updateServices(dt); updateChase(dt); taxi.update(dt, car, walker.active); }
   farms.update(dt);
+  if (frameNo % 20 === 1) for (const m of world.detail) m.visible = m.boundingSphere.center.distanceTo(camera.position) - m.boundingSphere.radius < 180;   // street furniture and balconies: near only
   if (!walker.room) {
     const evs = animals.update(dt, car, walker.active && !walker.train ? walker : null);
     for (const e of evs) sfxAt(e.type === 'bark' ? v => audio.fx.bark(v) : v => audio.fx.meow(v), e.d, 25, .3);
